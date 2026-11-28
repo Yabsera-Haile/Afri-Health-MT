@@ -806,29 +806,243 @@ def select_columns(df, cols):
 
 
 # ----------------------------------------------------------------------------- significance
-def paired_bootstrap(outputs_a, outputs_b, lang, units_ds, docs_ds, doc_of=None,
-                     n=1000, seed=42):
+LANGS = ("am", "ha", "sw", "yo", "zu")
+
+
+def _complete_docs(outputs, lang, units_ds, doc_of, n_docs):
+    hyp = {o["row_id"]: o["hypothesis"] for o in outputs if _target(o) == lang}
+    if len(hyp) != len(units_ds):
+        raise ValueError(f"{lang}: {len(hyp)} of {len(units_ds)} rows - document scores need complete outputs")
+    return realign(hyp, doc_of, n_docs)
+
+
+def paired_bootstrap_langs(outputs_a, outputs_b, units_ds, docs_ds, langs=LANGS, doc_of=None,
+                           n=1000, seed=42, metric="chrf"):
     """
-    Document-level paired bootstrap on d-chrF: resample the 61 documents with replacement.
-    Returns mean difference (A - B) and the share of samples where A <= B (one-sided p).
+    Document-level paired bootstrap of system A vs B on d-chrF (metric="bleu": d-BLEU).
+    The 61 test documents are resampled with replacement; the same resamples are used for both
+    systems and for every language (documents are shared across languages), so the extra 'avg'
+    row tests the macro average over languages. Uses per-document sufficient statistics, as
+    SacreBLEU's own paired bootstrap does.
+    Returns a DataFrame: delta (A - B, full test set), 95% CI of the delta, one-sided p = share of
+    resamples with A <= B (0.0 means p < 1/n), and both systems' scores.
     """
+    import numpy as np
+    import pandas as pd
+
     if doc_of is None:
         doc_of = map_rows_to_docs(units_ds["en"], docs_ds["en"])
-    ha = realign({o["row_id"]: o["hypothesis"] for o in outputs_a if _target(o) == lang}, doc_of, len(docs_ds))
-    hb = realign({o["row_id"]: o["hypothesis"] for o in outputs_b if _target(o) == lang}, doc_of, len(docs_ds))
-    refs = [norm(r) for r in docs_ds[lang]]
-    chrf = sacrebleu.metrics.CHRF()
-    rng = random.Random(seed)
-    k = len(refs)
-    diffs = []
-    for _ in range(n):
-        idx = [rng.randrange(k) for _ in range(k)]
-        sa = chrf.corpus_score([ha[i] for i in idx], [[refs[i] for i in idx]]).score
-        sb = chrf.corpus_score([hb[i] for i in idx], [[refs[i] for i in idx]]).score
-        diffs.append(sa - sb)
-    full = chrf.corpus_score(ha, [refs]).score - chrf.corpus_score(hb, [refs]).score
-    return {"lang": lang, "delta_d_chrf": round(full, 2),
-            "p_A_not_better": round(sum(d <= 0 for d in diffs) / n, 4)}
+    m = sacrebleu.metrics.CHRF() if metric == "chrf" else sacrebleu.metrics.BLEU()
+    k = len(docs_ds)
+    idx = np.random.default_rng(seed).integers(0, k, size=(n, k))
+    score = lambda st: m._compute_score_from_stats(list(st)).score
+    rows, boot = [], {"a": [], "b": []}
+    for lang in langs:
+        refs = [norm(r) for r in docs_ds[lang]]
+        res = {"lang": lang}
+        for side, outs in (("a", outputs_a), ("b", outputs_b)):
+            st = np.array(m._extract_corpus_statistics(_complete_docs(outs, lang, units_ds, doc_of, k), [refs]))
+            res[side] = score(st.sum(0))
+            boot[side].append(np.array([score(st[i].sum(0)) for i in idx]))
+        d = boot["a"][-1] - boot["b"][-1]
+        rows.append(res | {"diffs": d})
+    avg_d = np.mean(boot["a"], axis=0) - np.mean(boot["b"], axis=0)
+    rows.append({"lang": "avg", "a": np.mean([r["a"] for r in rows]),
+                 "b": np.mean([r["b"] for r in rows]), "diffs": avg_d})
+    out = []
+    for r in rows:
+        lo, hi = np.percentile(r["diffs"], [2.5, 97.5])
+        out.append({"lang": r["lang"], f"A_d_{metric}": round(r["a"], 2), f"B_d_{metric}": round(r["b"], 2),
+                    "delta": round(r["a"] - r["b"], 2), "ci95_low": round(lo, 2), "ci95_high": round(hi, 2),
+                    "p_A_not_better": round(float(np.mean(r["diffs"] <= 0)), 4)})
+    return pd.DataFrame(out).set_index("lang")
+
+
+def paired_bootstrap(outputs_a, outputs_b, lang, units_ds, docs_ds, doc_of=None,
+                     n=1000, seed=42):
+    """One language (kept for older notebooks): {'lang', 'delta_d_chrf', 'p_A_not_better'}."""
+    r = paired_bootstrap_langs(outputs_a, outputs_b, units_ds, docs_ds, [lang], doc_of, n, seed).loc[lang]
+    return {"lang": lang, "delta_d_chrf": float(r["delta"]), "p_A_not_better": float(r["p_A_not_better"])}
+
+
+def significance_table(systems, pairs, units_ds, docs_ds, langs=LANGS, n=1000, seed=42):
+    """
+    systems: {name: outputs}; pairs: [(A, B), ...] e.g. [("m1_mix", "zs_2b"), ("m1_mix", "nllb600_zs")].
+    One row per (pair, language) + 'avg'. Holm correction over the languages of each pair
+    (p_holm, on the per-language rows) since 5 languages are tested at once.
+    """
+    import pandas as pd
+    doc_of = map_rows_to_docs(units_ds["en"], docs_ds["en"])
+    frames = []
+    for a, b in pairs:
+        df = paired_bootstrap_langs(systems[a], systems[b], units_ds, docs_ds, langs, doc_of, n, seed)
+        per = df.drop(index="avg")["p_A_not_better"].sort_values()
+        holm, running = {}, 0.0
+        for j, (lang, p) in enumerate(per.items()):
+            running = max(running, min(1.0, (len(per) - j) * p))
+            holm[lang] = round(running, 4)
+        df["p_holm"] = pd.Series(holm)
+        df.insert(0, "B", b); df.insert(0, "A", a)
+        frames.append(df.reset_index())
+    return pd.concat(frames, ignore_index=True)
+
+
+# ----------------------------------------------------------------------------- dev curve
+def dev_scores(dev_outputs, dev_records):
+    """
+    chrF++ on the dev subset for one checkpoint, overall and per language (same score as the
+    checkpoint selection: corpus chrF++ against the dev records' reference completions).
+    dev_records: records from data/val.jsonl (or the subset), matched to outputs by id.
+    """
+    ref = {r["id"]: r["completion"][0]["content"] for r in dev_records}
+    o = [x for x in dev_outputs if x["id"] in ref]
+    m = sacrebleu.metrics.CHRF(word_order=2)
+    res = {"all": round(m.corpus_score([x["hypothesis"] for x in o], [[ref[x["id"]] for x in o]]).score, 2)}
+    for lang in sorted({_target(x) for x in o}):
+        ol = [x for x in o if _target(x) == lang]
+        res[lang] = round(m.corpus_score([x["hypothesis"] for x in ol], [[ref[x["id"]] for x in ol]]).score, 2)
+    res["n"] = len(o)
+    return res
+
+
+def dev_curve(dev_paths, dev_records, steps=None):
+    """
+    dev_paths: {name: path to dev outputs}, e.g. {"zero_shot": ..., "checkpoint-800": ...}.
+    Step = number in 'checkpoint-<step>', 0 for zero-shot (steps={name: step} overrides).
+    Returns a DataFrame indexed by step with chrF++ overall and per language.
+    """
+    import pandas as pd
+    rows = []
+    for name, path in dev_paths.items():
+        step = (steps or {}).get(name)
+        if step is None:
+            mt = re.search(r"checkpoint-(\d+)", name)
+            step = int(mt.group(1)) if mt else (0 if "zero" in name else None)
+        rows.append({"name": name, "step": step} | dev_scores(load_outputs(path), dev_records))
+    return pd.DataFrame(rows).sort_values("step", na_position="last").set_index("step")
+
+
+def plot_dev_curve(curve, path=None, langs=LANGS):
+    """Line plot of dev chrF++ over training steps (overall bold, languages thin)."""
+    import matplotlib.pyplot as plt
+    c = curve[curve.index.notna()]
+    fig, ax = plt.subplots(figsize=(6, 3.5))
+    for lang in langs:
+        if lang in c:
+            ax.plot(c.index, c[lang], marker=".", linewidth=1, label=lang)
+    ax.plot(c.index, c["all"], marker="o", linewidth=2.5, color="black", label="all")
+    ax.set_xlabel("training step (0 = zero-shot)"); ax.set_ylabel("dev chrF++")
+    ax.legend(ncol=3, fontsize=8); ax.grid(alpha=0.3)
+    fig.tight_layout()
+    if path:
+        fig.savefig(path, dpi=200)
+    return fig
+
+
+# ----------------------------------------------------------------------------- system combination (M2 pre-checks)
+# Plausible target/source character-length ratios for one sentence: 0.5th-99.5th percentile of
+# reference/source ratios in the AFRIDOC-MT health TRAIN split (length_ratio_bounds);
+# ~1% of test references fall outside, as intended.
+LENGTH_RATIO_BOUNDS = {"am": (0.38, 1.40), "ha": (0.60, 2.22), "sw": (0.69, 1.64),
+                       "yo": (0.58, 1.77), "zu": (0.77, 1.94)}
+GATE_CHECKS = ("empty", "degenerate", "numbers_missing", "numbers_added", "units_missing",
+               "bad_length", "wrong_lang")
+
+
+def length_ratio_bounds(train_ds, langs=LANGS, q=(0.5, 99.5)):
+    """Percentile bounds of len(reference) / len(source) per language, from a TRAIN split."""
+    import numpy as np
+    out = {}
+    for lang in langs:
+        r = [len(norm(t)) / max(len(norm(s)), 1) for s, t in zip(train_ds["en"], train_ds[lang]) if s and t]
+        lo, hi = np.percentile(r, q)
+        out[lang] = (round(float(lo), 2), round(float(hi), 2))
+    return out
+
+
+def safety_checks(src, hyp, lang, glotlid=None, checks=GATE_CHECKS, bounds=LENGTH_RATIO_BOUNDS):
+    """
+    Reference-free checks a safety gate can run on one translation. Returns the list of failed
+    check names (empty list = passes). 'wrong_lang' only runs when a GlotLID model is given.
+    Note: GlotLID labels some correct Swahili/Zulu as swc/xho/nde (see wrong_lang_ref_%).
+    """
+    failed = []
+    h = norm(hyp)
+    if "empty" in checks and not h:
+        return ["empty"]
+    if "degenerate" in checks and is_degenerate(h):
+        failed.append("degenerate")
+    if "numbers_missing" in checks and numbers_kept(src, h) is False:
+        failed.append("numbers_missing")
+    if "numbers_added" in checks and numbers_added(src, h):
+        failed.append("numbers_added")
+    if "units_missing" in checks and unit_pairs_kept(src, h, lang) is False:
+        failed.append("units_missing")
+    if "bad_length" in checks and lang in bounds:
+        lo, hi = bounds[lang]
+        if not lo <= len(h) / max(len(norm(src)), 1) <= hi:
+            failed.append("bad_length")
+    if "wrong_lang" in checks and glotlid is not None:
+        label, _ = glotlid_predict(glotlid, h)
+        if label not in GLOTLID_OK[lang]:
+            failed.append("wrong_lang")
+    return failed
+
+
+def _by_key(outputs):
+    return {(_target(o), o["row_id"]): o for o in outputs}
+
+
+def gate_select(primary, fallback, units_ds, glotlid=None, checks=GATE_CHECKS):
+    """
+    Simulated rule-only gate (no references): keep the primary translation if it passes all
+    checks; else use the fallback if IT passes all checks; else keep the primary and flag the
+    segment for human review. Returns (combined outputs, decisions DataFrame).
+    Each combined output gets 'gate' (keep / fallback / flag), 'failed' and 'source_system'.
+    """
+    import pandas as pd
+    fb = _by_key(fallback)
+    out, rows = [], []
+    for o in primary:
+        key = (_target(o), o["row_id"])
+        src = units_ds[o["row_id"]]["en"]
+        fp = safety_checks(src, o["hypothesis"], key[0], glotlid, checks)
+        if not fp:
+            pick, decision, ff = o, "keep", []
+        else:
+            ff = safety_checks(src, fb[key]["hypothesis"], key[0], glotlid, checks)
+            pick, decision = (fb[key], "fallback") if not ff else (o, "flag")
+        out.append(dict(pick, gate=decision, failed=fp,
+                        source_system="fallback" if decision == "fallback" else "primary"))
+        rows.append({"lang": key[0], "row_id": key[1], "gate": decision,
+                     "failed_primary": ",".join(fp), "failed_fallback": ",".join(ff)})
+    return out, pd.DataFrame(rows)
+
+
+def gate_summary(decisions):
+    """% of segments kept / sent to fallback / flagged per language, and which checks fired."""
+    import pandas as pd
+    share = pd.crosstab(decisions["lang"], decisions["gate"], normalize="index").mul(100).round(2)
+    fired = (decisions[decisions.failed_primary != ""].assign(check=lambda d: d.failed_primary.str.split(","))
+             .explode("check").groupby(["lang", "check"]).size().unstack(fill_value=0))
+    return share, fired
+
+
+def oracle_select(systems, units_ds):
+    """
+    UPPER BOUND, ANALYSIS ONLY - uses the test references, never use for selection/tuning:
+    for every segment pick the system output with the highest sentence chrF++.
+    systems: {name: outputs}. Returns combined outputs with 'source_system'.
+    """
+    m = sacrebleu.metrics.CHRF(word_order=2)
+    names = list(systems)
+    by = {n: _by_key(o) for n, o in systems.items()}
+    out = []
+    for key in by[names[0]]:
+        ref = norm(units_ds[key[1]][key[0]])
+        best = max(names, key=lambda n: m.sentence_score(norm(by[n][key]["hypothesis"]), [ref]).score)
+        out.append(dict(by[best][key], source_system=best))
+    return out
 
 
 # ----------------------------------------------------------------------------- COMET worker
