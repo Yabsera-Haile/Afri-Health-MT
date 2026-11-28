@@ -787,7 +787,8 @@ def evaluate_system(outputs, units_ds, docs_ds, langs=("am", "ha", "sw", "yo", "
     # macro average over languages; counts (n, segments_with_*) and CIs are not averaged
     num_cols = [c for c in df.columns if df[c].dtype.kind in "fi" and not c.endswith("ci95")
                 and c != "n" and not c.startswith("segments_with")]
-    df.loc["avg", num_cols] = df[num_cols].mean().round(2)
+    # COMET is on a 0-1 scale: 2 decimals would hide differences that matter (0.6096 vs 0.6045)
+    df.loc["avg", num_cols] = [round(v, 4 if "comet" in c else 2) for c, v in df[num_cols].mean().items()]
     return df
 
 
