@@ -1037,14 +1037,54 @@ def dev_curve(dev_paths, dev_records, steps=None):
     Returns a DataFrame indexed by step with chrF++ overall and per language.
     """
     import pandas as pd
-    rows = []
-    for name, path in dev_paths.items():
-        step = (steps or {}).get(name)
-        if step is None:
-            mt = re.search(r"checkpoint-(\d+)", name)
-            step = int(mt.group(1)) if mt else (0 if "zero" in name else None)
-        rows.append({"name": name, "step": step} | dev_scores(load_outputs(path), dev_records))
+    rows = [{"name": name, "step": _step_of(name, steps)} | dev_scores(load_outputs(path), dev_records)
+            for name, path in dev_paths.items()]
     return pd.DataFrame(rows).sort_values("step", na_position="last").set_index("step")
+
+
+def _step_of(name, steps=None):
+    """Step = number in 'checkpoint-<step>', 0 for zero-shot; steps={name: step} overrides."""
+    if (steps or {}).get(name) is not None:
+        return steps[name]
+    mt = re.search(r"checkpoint-(\d+)", name)
+    return int(mt.group(1)) if mt else (0 if "zero" in name else None)
+
+
+def dev_comet_curve(dev_paths, units_ds, models=None, cache_path=None, steps=None, **kw):
+    """
+    SSA-COMET (+QE) of each checkpoint's dev outputs, overall (mean over all dev segments) and per
+    language: one row per (metric, step), next to dev_curve's chrF++.
+    units_ds: the raw split the dev outputs come from (row_id -> en / lang), i.e.
+              load_dataset(AFRIDOC_DATASET, "health", split="validation", revision=AFRIDOC_REVISION).
+    All checkpoints are scored in ONE COMET call per metric (model loading dominates run time).
+    Cache (cache_path): per metric, keyed on the model and every (name, id, hypothesis).
+    """
+    import pandas as pd
+    models = models or {"ssa_comet": SSA_COMET_REF, "ssa_comet_qe": SSA_COMET_QE}
+    flat = [(name, x) for name, p in dev_paths.items()
+            for x in sorted(load_outputs(p), key=lambda x: (_target(x), x["row_id"]))]
+    srcs = [units_ds[x["row_id"]]["en"] for _, x in flat]
+    refs = [units_ds[x["row_id"]][_target(x)] for _, x in flat]
+    hyps = [x["hypothesis"] for _, x in flat]
+    cache = {}
+    if cache_path and os.path.exists(cache_path):
+        with open(cache_path, encoding="utf-8") as f:
+            cache = json.load(f)
+    rows = []
+    for k, m in models.items():
+        key = _fingerprint({"model": m, "outputs": [(name, x["id"], x["hypothesis"]) for name, x in flat]})
+        if cache.get(k, {}).get("key") != key:
+            cache[k] = {"key": key, "segments": comet_scores(
+                srcs, hyps, None if k.endswith("_qe") else refs, model_name=m, **kw)["segments"]}
+            if cache_path:
+                with open(cache_path, "w", encoding="utf-8") as f:
+                    json.dump(cache, f)
+        df = pd.DataFrame({"name": [n for n, _ in flat], "lang": [_target(x) for _, x in flat],
+                           "score": cache[k]["segments"]})
+        for name, g in df.groupby("name", sort=False):
+            rows.append({"metric": k, "step": _step_of(name, steps), "name": name, "all": round(g.score.mean(), 4)}
+                        | {lang: round(v, 4) for lang, v in g.groupby("lang").score.mean().items()} | {"n": len(g)})
+    return pd.DataFrame(rows).sort_values(["metric", "step"]).set_index(["metric", "step"])
 
 
 def plot_dev_curve(curve, path=None, langs=LANGS):
