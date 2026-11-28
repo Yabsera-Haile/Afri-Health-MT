@@ -829,13 +829,12 @@ def paired_bootstrap_langs(outputs_a, outputs_b, units_ds, docs_ds, langs=LANGS,
     resamples with A <= B (0.0 means p < 1/n), and both systems' scores.
     """
     import numpy as np
-    import pandas as pd
 
     if doc_of is None:
         doc_of = map_rows_to_docs(units_ds["en"], docs_ds["en"])
     m = sacrebleu.metrics.CHRF() if metric == "chrf" else sacrebleu.metrics.BLEU()
     k = len(docs_ds)
-    idx = np.random.default_rng(seed).integers(0, k, size=(n, k))
+    idx = _doc_resamples(k, n, seed)
     score = lambda st: m._compute_score_from_stats(list(st)).score
     rows, boot = [], {"a": [], "b": []}
     for lang in langs:
@@ -845,18 +844,67 @@ def paired_bootstrap_langs(outputs_a, outputs_b, units_ds, docs_ds, langs=LANGS,
             st = np.array(m._extract_corpus_statistics(_complete_docs(outs, lang, units_ds, doc_of, k), [refs]))
             res[side] = score(st.sum(0))
             boot[side].append(np.array([score(st[i].sum(0)) for i in idx]))
-        d = boot["a"][-1] - boot["b"][-1]
-        rows.append(res | {"diffs": d})
-    avg_d = np.mean(boot["a"], axis=0) - np.mean(boot["b"], axis=0)
-    rows.append({"lang": "avg", "a": np.mean([r["a"] for r in rows]),
-                 "b": np.mean([r["b"] for r in rows]), "diffs": avg_d})
+        rows.append(res)
+    return _bootstrap_table(rows, boot, f"d_{metric}", digits=2)
+
+
+def _doc_resamples(n_docs, n=1000, seed=42):
+    """The (n, n_docs) document draws shared by all paired bootstraps (same seed -> same draws)."""
+    import numpy as np
+    return np.random.default_rng(seed).integers(0, n_docs, size=(n, n_docs))
+
+
+def _bootstrap_table(rows, boot, name, digits):
+    """
+    rows: [{"lang", "a", "b"}] full-test-set scores; boot: {"a": [...], "b": [...]} one array of
+    resampled scores per language. Adds the macro 'avg' row. One-sided p-values for both
+    directions (p_A_not_better = share of resamples with A <= B; 0.0 means p < 1/n) and two-sided.
+    """
+    import numpy as np
+    import pandas as pd
+    diffs = [a - b for a, b in zip(boot["a"], boot["b"])]
+    rows = rows + [{"lang": "avg", "a": np.mean([r["a"] for r in rows]), "b": np.mean([r["b"] for r in rows])}]
+    diffs.append(np.mean(boot["a"], axis=0) - np.mean(boot["b"], axis=0))
     out = []
-    for r in rows:
-        lo, hi = np.percentile(r["diffs"], [2.5, 97.5])
-        out.append({"lang": r["lang"], f"A_d_{metric}": round(r["a"], 2), f"B_d_{metric}": round(r["b"], 2),
-                    "delta": round(r["a"] - r["b"], 2), "ci95_low": round(lo, 2), "ci95_high": round(hi, 2),
-                    "p_A_not_better": round(float(np.mean(r["diffs"] <= 0)), 4)})
+    for r, d in zip(rows, diffs):
+        lo, hi = np.percentile(d, [2.5, 97.5])
+        p_nb, p_nw = float(np.mean(d <= 0)), float(np.mean(d >= 0))
+        out.append({"lang": r["lang"], f"A_{name}": round(r["a"], digits), f"B_{name}": round(r["b"], digits),
+                    "delta": round(r["a"] - r["b"], digits), "ci95_low": round(lo, digits),
+                    "ci95_high": round(hi, digits), "p_A_not_better": round(p_nb, 4),
+                    "p_A_not_worse": round(p_nw, 4), "p_two_sided": round(min(1.0, 2 * min(p_nb, p_nw)), 4)})
     return pd.DataFrame(out).set_index("lang")
+
+
+def segment_bootstrap_langs(details_a, details_b, doc_of, metric="ssa_comet", langs=LANGS,
+                            n=1000, seed=42):
+    """
+    Paired bootstrap of A vs B on a segment-level metric whose system score is the mean over
+    segments (SSA-COMET, SSA-COMET-QE). details_a/b: rows of evaluate_system's details files
+    (they carry per-segment scores). Resamples the test DOCUMENTS (all sentences of a drawn
+    document together, since sentences of one document are not independent), with the same
+    draws as paired_bootstrap_langs -> directly comparable with the d-chrF tests; the 'avg' row
+    tests the macro average over languages.
+    """
+    import numpy as np
+    n_docs = max(doc_of) + 1
+    idx = _doc_resamples(n_docs, n, seed)
+    times = np.stack([np.bincount(r, minlength=n_docs) for r in idx])     # how often each doc is drawn
+    rows, boot = [], {"a": [], "b": []}
+    for lang in langs:
+        res = {"lang": lang}
+        for side, det in (("a", details_a), ("b", details_b)):
+            seg = {d["row_id"]: d[metric] for d in det if d["lang"] == lang}
+            if len(seg) != len(doc_of) or any(v is None for v in seg.values()):
+                raise ValueError(f"{lang}: {metric} missing for some of the {len(doc_of)} segments")
+            total, count = np.zeros(n_docs), np.zeros(n_docs)
+            for r, v in seg.items():
+                total[doc_of[r]] += v
+                count[doc_of[r]] += 1
+            res[side] = total.sum() / count.sum()
+            boot[side].append(times @ total / (times @ count))
+        rows.append(res)
+    return _bootstrap_table(rows, boot, metric, digits=4)
 
 
 def paired_bootstrap(outputs_a, outputs_b, lang, units_ds, docs_ds, doc_of=None,
@@ -866,26 +914,102 @@ def paired_bootstrap(outputs_a, outputs_b, lang, units_ds, docs_ds, doc_of=None,
     return {"lang": lang, "delta_d_chrf": float(r["delta"]), "p_A_not_better": float(r["p_A_not_better"])}
 
 
-def significance_table(systems, pairs, units_ds, docs_ds, langs=LANGS, n=1000, seed=42):
+def _holm(pvals):
+    """Holm-adjusted p-values for {name: p}."""
+    out, running = {}, 0.0
+    ordered = sorted(pvals.items(), key=lambda x: x[1])
+    for j, (k, p) in enumerate(ordered):
+        running = max(running, min(1.0, (len(ordered) - j) * p))
+        out[k] = round(running, 4)
+    return out
+
+
+def significance_table(systems, pairs, units_ds, docs_ds, langs=LANGS, n=1000, seed=42,
+                       metric="chrf", test=None):
     """
     systems: {name: outputs}; pairs: [(A, B), ...] e.g. [("m1_mix", "zs_2b"), ("m1_mix", "nllb600_zs")].
-    One row per (pair, language) + 'avg'. Holm correction over the languages of each pair
-    (p_holm, on the per-language rows) since 5 languages are tested at once.
+    metric : "chrf"/"bleu" -> document-level d-chrF/d-BLEU from outputs (paired_bootstrap_langs);
+             "ssa_comet"/"ssa_comet_qe" -> mean segment COMET; then systems = {name: details rows}.
+    test   : which p-value is Holm-corrected (p_holm): "one-sided" (A better than B; default for
+             chrf/bleu, the planned test) or "two-sided" (default for COMET, where the direction
+             was not fixed in advance).
+    One row per (pair, language) + 'avg'. Holm over the languages of each pair (not on 'avg').
     """
     import pandas as pd
+    test = test or ("one-sided" if metric in ("chrf", "bleu") else "two-sided")
+    p_col = {"one-sided": "p_A_not_better", "two-sided": "p_two_sided"}[test]
     doc_of = map_rows_to_docs(units_ds["en"], docs_ds["en"])
     frames = []
     for a, b in pairs:
-        df = paired_bootstrap_langs(systems[a], systems[b], units_ds, docs_ds, langs, doc_of, n, seed)
-        per = df.drop(index="avg")["p_A_not_better"].sort_values()
-        holm, running = {}, 0.0
-        for j, (lang, p) in enumerate(per.items()):
-            running = max(running, min(1.0, (len(per) - j) * p))
-            holm[lang] = round(running, 4)
-        df["p_holm"] = pd.Series(holm)
-        df.insert(0, "B", b); df.insert(0, "A", a)
+        if metric in ("chrf", "bleu"):
+            df = paired_bootstrap_langs(systems[a], systems[b], units_ds, docs_ds, langs, doc_of, n, seed, metric)
+        else:
+            df = segment_bootstrap_langs(systems[a], systems[b], doc_of, metric, langs, n, seed)
+        df["p_holm"] = pd.Series(_holm(df.drop(index="avg")[p_col].to_dict()))
+        df.insert(0, "test", test); df.insert(0, "B", b); df.insert(0, "A", a)
         frames.append(df.reset_index())
     return pd.concat(frames, ignore_index=True)
+
+
+# ----------------------------------------------------------------------------- metric disagreement
+def tone_marks(text):
+    """Combining marks per 100 letters (NFD). For Yoruba = density of tone marks / underdots."""
+    d = unicodedata.normalize("NFD", text)
+    return round(100 * sum(unicodedata.combining(c) > 0 for c in d) / max(sum(c.isalpha() for c in d), 1), 1)
+
+
+def metric_disagreement(details_a, details_b, x="chrfpp", y="ssa_comet", langs=LANGS,
+                        eps_x=1.0, eps_y=0.01):
+    """
+    Where do two metrics disagree about A vs B (e.g. chrF++ says M1 is better, COMET says worse)?
+    Per segment dx = x_A - x_B and dy = y_A - y_B; "up"/"down" need |dx| > eps_x, |dy| > eps_y.
+    Returns (summary, segments):
+      summary : per language (+ all) the share of segments in each direction pattern, the rank
+                correlation of dx and dy, and mean dy on the segments where x clearly prefers A.
+      segments: one row per segment with source, reference, both hypotheses, scores, deltas and
+                simple features (length ratio, tone-mark density, number flags), sorted so the
+                strongest disagreements (x prefers A, y prefers B) come first -> read the top rows.
+    """
+    import pandas as pd
+    B = {(d["lang"], d["row_id"]): d for d in details_b}
+    rows = []
+    for a in details_a:
+        if a["lang"] not in langs:
+            continue
+        b = B[(a["lang"], a["row_id"])]
+        rows.append({"lang": a["lang"], "row_id": a["row_id"], "source": a["source"],
+                     "reference": a["reference"], "hyp_a": a["hypothesis"], "hyp_b": b["hypothesis"],
+                     f"{x}_a": a[x], f"{x}_b": b[x], "dx": a[x] - b[x],
+                     f"{y}_a": a[y], f"{y}_b": b[y], "dy": a[y] - b[y],
+                     "identical": norm(a["hypothesis"]) == norm(b["hypothesis"]),
+                     "len_ratio_a": round(len(a["hypothesis"]) / max(len(a["reference"]), 1), 2),
+                     "len_ratio_b": round(len(b["hypothesis"]) / max(len(b["reference"]), 1), 2),
+                     "marks_a": tone_marks(a["hypothesis"]), "marks_b": tone_marks(b["hypothesis"]),
+                     "marks_ref": tone_marks(a["reference"]),
+                     "numbers_kept_a": a.get("numbers_kept"), "numbers_kept_b": b.get("numbers_kept")})
+    seg = pd.DataFrame(rows)
+    up_x, down_x = seg.dx > eps_x, seg.dx < -eps_x
+    up_y, down_y = seg.dy > eps_y, seg.dy < -eps_y
+    seg["pattern"] = "unclear"
+    for name, mask in {"both_prefer_A": up_x & up_y, "both_prefer_B": down_x & down_y,
+                       f"{x}_A_{y}_B": up_x & down_y, f"{x}_B_{y}_A": down_x & up_y}.items():
+        seg.loc[mask, "pattern"] = name
+    seg.loc[seg.identical, "pattern"] = "identical"
+    # strongest disagreement first: high rank on dx and low rank on dy (within language)
+    seg["disagreement"] = (seg.groupby("lang").dx.rank(pct=True) - seg.groupby("lang").dy.rank(pct=True)).round(3)
+    seg = seg.sort_values("disagreement", ascending=False).reset_index(drop=True)
+
+    def summarise(g):
+        share = (g.pattern.value_counts(normalize=True) * 100).round(1)
+        clear_x = g[g.dx > eps_x]
+        return pd.Series({"n": len(g), **{f"{p}_%": share.get(p, 0.0) for p in
+                          ["identical", "both_prefer_A", "both_prefer_B", f"{x}_A_{y}_B", f"{x}_B_{y}_A", "unclear"]},
+                          "rank_corr_dx_dy": round(g.dx.rank().corr(g.dy.rank()), 3),
+                          "mean_dx": round(g.dx.mean(), 2), "mean_dy": round(g.dy.mean(), 4),
+                          f"mean_dy_when_{x}_prefers_A": round(clear_x.dy.mean(), 4)})
+    summary = pd.DataFrame({lang: summarise(g) for lang, g in seg.groupby("lang")}).T
+    summary.loc["all"] = summarise(seg)
+    return summary, seg
 
 
 # ----------------------------------------------------------------------------- dev curve
