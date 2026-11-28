@@ -40,8 +40,9 @@ def load_model_and_processor(cfg):
     quantized = cfg.get("load_kwargs", {}).get("quantization_config") is not None
     grad_ckpt = cfg.get("gradient_checkpointing", True)
 
-    if cfg.get("adapter_path"):                                   
-        model = PeftModel.from_pretrained(model, cfg["adapter_path"], is_trainable=training)
+    if cfg.get("adapter_path"):        # local folder or Hub repo id; adapter_revision = tag/commit on the Hub
+        model = PeftModel.from_pretrained(model, cfg["adapter_path"], is_trainable=training,
+                                          revision=cfg.get("adapter_revision"))
         if not training and cfg.get("merge_adapter") and not quantized:
             model = model.merge_and_unload()                     
 
@@ -61,6 +62,26 @@ def load_model_and_processor(cfg):
         model.eval()
 
     return processor, tokenizer, model
+
+def push_adapter_to_hub(folder, repo_name, tag=None, private=True, commit_message=None,
+                        ignore_patterns=("training_args.bin", "optimizer.pt", "scheduler.pt",
+                                         "rng_state.pth", "trainer_state.json")):
+    """
+    Upload a saved adapter folder (e.g. <output_dir>/final) to the Hugging Face Hub and tag it,
+    so notebooks can load it with cfg["adapter_path"] = repo id, cfg["adapter_revision"] = tag.
+    Needs a write token (`hf auth login`, or HF_TOKEN). Training-state files are not uploaded.
+    Note: `private` only applies when the repo is created; an existing repo keeps its setting.
+    """
+    from huggingface_hub import HfApi
+    api = HfApi()
+    repo = api.create_repo(repo_name, private=private, exist_ok=True).repo_id
+    api.upload_folder(folder_path=folder, repo_id=repo, ignore_patterns=list(ignore_patterns),
+                      commit_message=commit_message or f"Upload {os.path.basename(os.path.normpath(folder))}")
+    if tag:
+        api.create_tag(repo, tag=tag, exist_ok=True)
+    print(f"{repo} (private={api.model_info(repo).private})" + (f" tag={tag}" if tag else ""))
+    return repo
+
 
 def _ids(id):
     return id["input_ids"] if isinstance(id,dict) else id

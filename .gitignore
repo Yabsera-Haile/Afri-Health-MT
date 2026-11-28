@@ -2,14 +2,22 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .venv/
+.vscode/
 comet-env/
 wandb/
 
-# model checkpoints live on Google Drive, not in git
+# training runs/checkpoints live on Google Drive; released adapters on the Hugging Face Hub
+# (yab333/afrihealth-m1-mix, uploaded with finetune.push_adapter_to_hub)
+runs/
 checkpoint-*/
 *.safetensors
 *.bin
 *.ckpt
+*.pt
+*.pth
+
+# one-off local scripts (logic lives in the M1 modules)
+creat_repo.py
 
 # local scratch from evaluation runs
 outputs/*_details.jsonl
