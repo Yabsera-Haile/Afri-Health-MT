@@ -19,6 +19,9 @@ checkpoint-*/
 # one-off local scripts (logic lives in the M1 modules)
 creat_repo.py
 
+# Colab notebooks: work in progress, shared via Colab (final versions added later)
+notebooks/
+
 # local scratch from evaluation runs
 outputs/*_details.jsonl
 outputs/*.before_regen
