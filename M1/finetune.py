@@ -17,12 +17,16 @@ def _dtype(x):
 def load_model_and_processor(cfg):
     training = cfg.get("mode", "train") == "train"
 
-    processor = AutoProcessor.from_pretrained(cfg["model_id"])
-    tokenizer = getattr(processor, "tokenizer", processor)      
+    # revision = tag/commit of model_id on the Hub (e.g. a released full fine-tune);
+    # processor_id: where the tokenizer comes from if model_id has none (a local checkpoint-*)
+    processor = AutoProcessor.from_pretrained(cfg.get("processor_id", cfg["model_id"]),
+                                              revision=None if cfg.get("processor_id") else cfg.get("revision"))
+    tokenizer = getattr(processor, "tokenizer", processor)
 
     default_map = {"": 0} if torch.cuda.is_available() else None
     model = Head[cfg["task"]].from_pretrained(
         cfg["model_id"],
+        revision=cfg.get("revision"),
         dtype=_dtype(cfg.get("dtype", "auto")),
         device_map=cfg.get("device_map", default_map),
         **cfg.get("load_kwargs", {}),
@@ -83,6 +87,17 @@ def push_adapter_to_hub(folder, repo_name, tag=None, private=True, commit_messag
     return repo
 
 
+def push_model_to_hub(folder, repo_name, tag=None, private=True, tokenizer=None, **kw):
+    """
+    Same as push_adapter_to_hub for a FULL model folder (e.g. a selected checkpoint-* of a full
+    fine-tune). Checkpoints saved by train() have no tokenizer: pass it to save it into the
+    folder first, so the Hub repo loads with cfg["model_id"] = repo, cfg["revision"] = tag.
+    """
+    if tokenizer is not None:
+        tokenizer.save_pretrained(folder)
+    return push_adapter_to_hub(folder, repo_name, tag=tag, private=private, **kw)
+
+
 def _ids(id):
     return id["input_ids"] if isinstance(id,dict) else id
 
@@ -115,18 +130,119 @@ def tokenize(row, tokenizer,max_len=None):
     return {"input_ids": full, "labels": labels, "attention_mask": [1] * len(full)}
 
 
+def tokenize_seq2seq(pairs, tokenizer, max_len=256, fold=None, folds=None, seed=42, src="en"):
+    """
+    NLLB training set from prepare_health_data.load_nllb_pairs ({lang: en-lang dataset}),
+    all directions in one shuffled dataset (columns: input_ids, attention_mask, labels, trg, row_id;
+    Trainer drops trg/row_id).
+      input_ids = [eng_Latn] + source + [</s>]   (identical to what generate_nllb feeds the model;
+                                                  the source is norm()-ed as in generate_nllb)
+      labels    = [tgt code] + target + [</s>]   (the collator builds decoder_input_ids =
+                                                  [</s>, tgt code, ...], as forced_bos_token_id does)
+    Built from token ids instead of the tokenizer's mutable src_lang/tgt_lang state, so every row
+    gets its own target code. Pairs longer than max_len on either side are DROPPED (counted), never
+    truncated. fold="A"/"B" keeps only train rows of that fold (folds = document_folds() result).
+    """
+    from datasets import concatenate_datasets
+    from evaluate import NLLB_CODES, norm
+    if fold is not None:
+        assert folds is not None, "fold needs folds=document_folds(...)"
+        row_fold = folds["row_fold"]
+    eos, src_code = tokenizer.eos_token_id, tokenizer.convert_tokens_to_ids(NLLB_CODES[src])
+
+    # the hand-built source must match the tokenizer's own NLLB encoding (= the generation input)
+    tokenizer.src_lang = NLLB_CODES[src]
+    probe = norm(next(iter(pairs.values()))[0][src])
+    built = [src_code] + tokenizer(probe, add_special_tokens=False)["input_ids"] + [eos]
+    assert tokenizer(probe)["input_ids"] == built, "NLLB source format differs from the tokenizer's"
+
+    parts, dropped = [], {}
+    for lang, ds in pairs.items():
+        tgt_code = tokenizer.convert_tokens_to_ids(NLLB_CODES[lang])
+        n0 = len(ds)
+        if fold is not None:
+            ds = ds.filter(lambda r: row_fold[r["row_id"]] == fold)
+
+        def enc(batch):
+            s = tokenizer([norm(t) for t in batch[src]], add_special_tokens=False)["input_ids"]
+            t = tokenizer(batch[lang], add_special_tokens=False)["input_ids"]
+            ids = [[src_code] + x + [eos] for x in s]
+            return {"input_ids": ids, "attention_mask": [[1] * len(x) for x in ids],
+                    "labels": [[tgt_code] + y + [eos] for y in t],
+                    "trg": [lang] * len(s), "row_id": batch["row_id"]}
+
+        ds = ds.map(enc, batched=True, remove_columns=ds.column_names)
+        n1 = len(ds)
+        ds = ds.filter(lambda r: len(r["input_ids"]) <= max_len and len(r["labels"]) <= max_len)
+        dropped[lang] = n1 - len(ds)
+        print(f"{lang}: {n0} pairs" + (f" -> fold {fold}: {n1}" if fold else "") +
+              f" -> {len(ds)} (dropped {dropped[lang]} over {max_len} tokens)")
+        parts.append(ds)
+    out = concatenate_datasets(parts).shuffle(seed=seed).flatten_indices()
+    print(f"total {len(out)} pairs, dropped {sum(dropped.values())}")
+    return out
+
+
+def check_seq2seq_examples(ds, tokenizer, collator, k=2):
+    """
+    Decode k examples per target language and assert the NLLB format:
+    source = eng_Latn ... </s>, labels = <tgt code> ... </s>, collator decoder_input_ids =
+    </s> <tgt code> ... (what generation produces with forced_bos_token_id). Prints the examples.
+    """
+    from evaluate import NLLB_CODES
+    eos, src_code = tokenizer.eos_token_id, tokenizer.convert_tokens_to_ids(NLLB_CODES["en"])
+    langs = sorted(set(ds["trg"]))
+    for lang in langs:
+        code = tokenizer.convert_tokens_to_ids(NLLB_CODES[lang])
+        idx = [i for i, t in enumerate(ds["trg"]) if t == lang][:k]
+        feats = [{c: ds[i][c] for c in ("input_ids", "attention_mask", "labels")} for i in idx]
+        batch = collator(feats)
+        for j, i in enumerate(idx):
+            x, y = ds[i]["input_ids"], ds[i]["labels"]
+            assert x[0] == src_code and x[-1] == eos, f"bad source format ({lang}, row {i})"
+            assert y[0] == code and y[-1] == eos and y.count(code) == 1, f"bad label format ({lang}, row {i})"
+            dec = batch["decoder_input_ids"][j].tolist()
+            assert dec[:2] == [eos, code], \
+                f"decoder inputs should start with </s> {NLLB_CODES[lang]} ({lang}, row {i}): {dec[:3]}"
+            print(f"[{lang}] src: {tokenizer.decode(x)[:150]}")
+            print(f"[{lang}] tgt: {tokenizer.decode(y)[:150]}")
+            print(f"[{lang}] dec: {tokenizer.convert_ids_to_tokens(dec[:3])}")
+    print(f"format OK for {len(langs)} languages")
+
+
+class Seq2SeqCollator(DataCollatorForSeq2Seq):
+    """
+    DataCollatorForSeq2Seq that always returns decoder_input_ids for encoder-decoder models.
+    transformers 5 dropped prepare_decoder_input_ids_from_labels from M2M100/NLLB, so the stock
+    collator no longer builds them; the model would shift the labels itself, but NOT when the
+    Trainer pops the labels first (label_smoothing_factor > 0) -> forward without decoder inputs.
+    Same shift as the model: [decoder_start (= </s> for NLLB), labels[:-1]], -100 -> pad.
+    """
+    def __call__(self, features, return_tensors=None):
+        batch = super().__call__(features, return_tensors)
+        if "decoder_input_ids" not in batch and batch.get("labels") is not None and self.model is not None:
+            labels, conf = batch["labels"], self.model.config
+            dec = labels.new_full(labels.shape, conf.pad_token_id)
+            dec[:, 1:] = labels[:, :-1]
+            dec[:, 0] = conf.decoder_start_token_id
+            batch["decoder_input_ids"] = dec.masked_fill(dec == -100, conf.pad_token_id)
+        return batch
+
+
 def get_collator(cfg, tokenizer, model=None):
-    if cfg["task"] in ("causal_lm", "multimodal", "seq2seq"):
-        return DataCollatorForSeq2Seq(
-            tokenizer,
-            model=model if cfg["task"] == "seq2seq" else None,   # builds decoder inputs for NLLB
-            padding=True, label_pad_token_id=-100, pad_to_multiple_of=8)
+    if cfg["task"] == "seq2seq":
+        return Seq2SeqCollator(tokenizer, model=model, padding=True,   # decoder inputs for NLLB
+                               label_pad_token_id=-100, pad_to_multiple_of=8)
+    if cfg["task"] in ("causal_lm", "multimodal"):
+        return DataCollatorForSeq2Seq(tokenizer, model=None, padding=True,
+                                      label_pad_token_id=-100, pad_to_multiple_of=8)
     if cfg["task"] == "classification":
         return DataCollatorWithPadding(tokenizer, pad_to_multiple_of=8)
     raise ValueError(f"No collator for task {cfg['task']}")
 
 _RUN_KEYS = ["learning_rate", "num_train_epochs", "max_steps", "per_device_train_batch_size",
-             "gradient_accumulation_steps", "seed", "lr_scheduler_type", "warmup_ratio", "warmup_steps"]
+             "gradient_accumulation_steps", "seed", "lr_scheduler_type", "warmup_ratio", "warmup_steps",
+             "label_smoothing_factor", "weight_decay"]      # keys absent from a config are skipped
 
 
 def run_fingerprint(cfg, train_ds, training_config):
@@ -146,9 +262,19 @@ def should_resume(output_dir, info, resume="auto"):
     resume="auto": resume only if output_dir has checkpoints from the SAME run (run_info.json
     matches); checkpoints from another or an unknown run raise instead of being silently
     continued (e.g. m1_sent pointed at m1_mix's folder). resume=True/False forces the choice.
+    Model-only checkpoints (save_only_model=True: no optimizer/scheduler state) cannot be resumed
+    correctly (the Trainer would continue with a fresh optimizer and LR schedule): "auto" then
+    restarts from scratch with a message (the same run overwrites its checkpoints); True raises.
     """
     ckpts = glob.glob(os.path.join(output_dir, "checkpoint-*"))
+    if ckpts:
+        last = max(ckpts, key=lambda p: int(p.rsplit("-", 1)[-1]) if p.rsplit("-", 1)[-1].isdigit() else -1)
+        model_only = not any(os.path.exists(os.path.join(last, f))
+                             for f in ("optimizer.pt", "optimizer.bin", "optimizer.safetensors"))
     if resume != "auto":
+        if resume and ckpts and model_only:
+            raise ValueError(f"{last} is a model-only checkpoint (no optimizer state): it cannot be "
+                             "resumed. Use resume='auto' or False to restart the run from scratch.")
         return bool(resume) and bool(ckpts)
     if not ckpts:
         return False
@@ -161,7 +287,44 @@ def should_resume(output_dir, info, resume="auto"):
     if saved.get("fingerprint") != info:
         raise ValueError(f"{output_dir} has checkpoints from a different run "
                          f"(run_info.json differs). Use a new output_dir for this run.")
+    if model_only:
+        print(f"[resume] {os.path.basename(last)} is model-only (save_only_model=True, no optimizer "
+              "state), so training cannot continue from it: RESTARTING FROM SCRATCH (same run, "
+              "same seed; existing checkpoints are overwritten as the new epochs are saved).")
+        return False
     return True
+
+
+def update_run_info(output_dir, **fields):
+    """Add or replace top-level fields in <output_dir>/run_info.json (e.g. selection=..., hub=...).
+    The fingerprint is left untouched, so should_resume still recognises the run."""
+    path = os.path.join(output_dir, "run_info.json")
+    with open(path) as f:
+        info = json.load(f)
+    assert "fingerprint" not in fields, "the fingerprint must not be changed"
+    info.update(json.loads(json.dumps(fields, default=str)))
+    with open(path, "w") as f:
+        json.dump(info, f, indent=2, default=str)
+    return info
+
+
+def delete_checkpoints(output_dir, keep, dry_run=True):
+    """
+    Remove checkpoint-* folders (and final/) of a run except those in `keep` (folder names, e.g.
+    ["checkpoint-1650"]). dry_run=True (default) only prints what would be removed.
+    Run only after the selected checkpoint is on the Hub.
+    """
+    import shutil
+    keep = set(keep)
+    targets = sorted(p for p in glob.glob(os.path.join(output_dir, "checkpoint-*")) +
+                     glob.glob(os.path.join(output_dir, "final")) if os.path.basename(p) not in keep)
+    missing = [k for k in keep if not os.path.isdir(os.path.join(output_dir, k))]
+    assert not missing, f"kept folders not found: {missing}"
+    for p in targets:
+        print(("would remove " if dry_run else "removing ") + p)
+        if not dry_run:
+            shutil.rmtree(p)
+    return targets
 
 
 def train(cfg, model, tokenizer, train_ds, eval_ds, training_config, smoke_test=False, smoke_steps=50,
