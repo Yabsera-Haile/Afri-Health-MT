@@ -8,6 +8,7 @@ LANG_NAMES = {"en": "English", "am": "Amharic", "ha": "Hausa",
               "sw": "Swahili", "yo": "Yoruba", "zu": "Zulu"}
 NLLB_CODES = {"en": "eng_Latn", "am": "amh_Ethi", "ha": "hau_Latn",
               "sw": "swh_Latn", "yo": "yor_Latn", "zu": "zul_Latn"}
+LANGS = ("am", "ha", "sw", "yo", "zu")
 GLOTLID_OK = {"en": {"eng_Latn"}, "am": {"amh_Ethi"}, "ha": {"hau_Latn"},
               "sw": {"swh_Latn", "swa_Latn"}, "yo": {"yor_Latn"}, "zu": {"zul_Latn"}}
 
@@ -147,17 +148,24 @@ def generate_llm(model, tokenizer, records, out_path, batch_size=16, max_new_tok
 
 
 def generate_nllb(model, tokenizer, source_ds, langs, out_path, level="sent",
-                  batch_size=32, max_new_tokens=None):
-    """NLLB baseline (sentence level). source_ds = raw HF test split with 'en' column."""
+                  batch_size=32, max_new_tokens=None, row_ids=None):
+    """
+    NLLB (bare or fine-tuned), sentence level. source_ds = raw HF split with 'en' column
+    (test or validation); ids are f"{level}-{row_id}-en-{lang}" with row_id = index in source_ds.
+    row_ids: None = all rows; {lang: row ids} or one list for every language = only these rows
+    (e.g. the validation pairs used for checkpoint selection). Generation itself is unchanged.
+    """
     import torch
 
     tokenizer.src_lang = NLLB_CODES["en"]
     done = {o["id"] for o in load_outputs(out_path)}
     model.eval()
+    en = list(source_ds["en"])
     for lang in langs:
         mnt = max_new_tokens or max_new_tokens_for(level, lang)
-        rows = [(i, source_ds[i]["en"]) for i in range(len(source_ds))
-                if f"{level}-{i}-en-{lang}" not in done]
+        ids = range(len(en)) if row_ids is None else \
+            sorted(set(row_ids[lang] if isinstance(row_ids, dict) else row_ids))
+        rows = [(i, en[i]) for i in ids if f"{level}-{i}-en-{lang}" not in done]
         rows.sort(key=lambda x: len(x[1]), reverse=True)
         bos = tokenizer.convert_tokens_to_ids(NLLB_CODES[lang])
         for j in range(0, len(rows), batch_size):
@@ -806,8 +814,38 @@ def select_columns(df, cols):
     return df[[c for c in cols if c in df.columns]]
 
 
+# AFRIDOC-MT paper (arXiv 2501.06374 v2, EMNLP 2025), health domain, eng->X, d-chrF on
+# sentence-level translations realigned to documents (= our d_chrf). Checked against the paper text:
+#   Table 5 : NLLB-SFT 1.3B (jointly fine-tuned: 30 directions, health + tech, sentence level) and
+#             bare NLLB-200 1.3B. Avg = the paper's eng->X average.
+#   Table 15: NLLB-200 0.6B (bare; chrF of merged documents); no per-direction average in the paper.
+# Their fine-tuning hyperparameters (steps, LR, checkpoint selection) could not be confirmed from the
+# paper text: quote them only after checking Appendix B.2 of the PDF.
+AFRIDOC_PAPER_D_CHRF = {
+    "AfriDocMT NLLB-SFT 1.3B (30 dir, 2 domains)": {"am": 55.9, "ha": 67.4, "sw": 81.3, "yo": 61.5, "zu": 73.7, "avg": 68.0},
+    "AfriDocMT NLLB-200 1.3B (bare)":              {"am": 49.8, "ha": 64.7, "sw": 75.5, "yo": 45.1, "zu": 69.0, "avg": 60.8},
+    "AfriDocMT NLLB-200 0.6B (bare)":              {"am": 48.8, "ha": 62.7, "sw": 74.0, "yo": 42.6, "zu": 68.1, "avg": None},
+}
+
+
+def paper_comparison(ours, langs=LANGS, paper=AFRIDOC_PAPER_D_CHRF):
+    """
+    d-chrF table: our systems ({label: evaluate_system DataFrame}) next to the AFRIDOC-MT paper's
+    numbers. An average the paper does not give is computed here and marked in 'note'.
+    """
+    import pandas as pd
+    rows = {}
+    for label, v in paper.items():
+        r = {l: v[l] for l in langs}
+        r["avg"], r["note"] = (v["avg"], "paper") if v.get("avg") is not None else \
+            (round(sum(r[l] for l in langs) / len(langs), 2), "paper; avg computed here")
+        rows[label] = r
+    for label, df in ours.items():
+        rows[label] = {l: df.loc[l, "d_chrf"] for l in langs} | {"avg": df.loc["avg", "d_chrf"], "note": "ours"}
+    return pd.DataFrame(rows).T[list(langs) + ["avg", "note"]]
+
+
 # ----------------------------------------------------------------------------- significance
-LANGS = ("am", "ha", "sw", "yo", "zu")
 
 
 def _complete_docs(outputs, lang, units_ds, doc_of, n_docs):
@@ -1050,7 +1088,7 @@ def _step_of(name, steps=None):
     return int(mt.group(1)) if mt else (0 if "zero" in name else None)
 
 
-def dev_comet_curve(dev_paths, units_ds, models=None, cache_path=None, steps=None, **kw):
+def dev_comet_curve(dev_paths, units_ds, models=None, cache_path=None, steps=None, ids=None, **kw):
     """
     SSA-COMET (+QE) of each checkpoint's dev outputs, overall (mean over all dev segments) and per
     language: one row per (metric, step), next to dev_curve's chrF++.
@@ -1058,6 +1096,8 @@ def dev_comet_curve(dev_paths, units_ds, models=None, cache_path=None, steps=Non
               load_dataset(AFRIDOC_DATASET, "health", split="validation", revision=AFRIDOC_REVISION).
     All checkpoints are scored in ONE COMET call per metric (model loading dominates run time).
     Cache (cache_path): per metric, keyed on the model and every (name, id, hypothesis).
+    ids: average only over these output ids (e.g. M1's 300-sentence dev subset). Scores are still
+         computed and cached for ALL outputs, so a subset call after a full call reuses the cache.
     """
     import pandas as pd
     models = models or {"ssa_comet": SSA_COMET_REF, "ssa_comet_qe": SSA_COMET_QE}
@@ -1080,15 +1120,59 @@ def dev_comet_curve(dev_paths, units_ds, models=None, cache_path=None, steps=Non
                 with open(cache_path, "w", encoding="utf-8") as f:
                     json.dump(cache, f)
         df = pd.DataFrame({"name": [n for n, _ in flat], "lang": [_target(x) for _, x in flat],
-                           "score": cache[k]["segments"]})
+                           "id": [x["id"] for _, x in flat], "score": cache[k]["segments"]})
+        if ids is not None:
+            df = df[df["id"].isin(set(ids))]
         for name, g in df.groupby("name", sort=False):
             rows.append({"metric": k, "step": _step_of(name, steps), "name": name, "all": round(g.score.mean(), 4)}
                         | {lang: round(v, 4) for lang, v in g.groupby("lang").score.mean().items()} | {"n": len(g)})
     return pd.DataFrame(rows).sort_values(["metric", "step"]).set_index(["metric", "step"])
 
 
-def plot_dev_curve(curve, path=None, langs=LANGS):
-    """Line plot of dev chrF++ over training steps (overall bold, languages thin)."""
+def generation_flags(dev_paths, steps=None, langs=LANGS):
+    """
+    Per checkpoint (row = step) and language: number of outputs that hit max_new_tokens and
+    number that are degenerate loops (is_degenerate). Same limits as every other system (MAX_NEW).
+    """
+    import pandas as pd
+    rows = []
+    for name, p in dev_paths.items():
+        o = load_outputs(p)
+        r = {"name": name, "step": _step_of(name, steps), "n": len(o)}
+        for lang in langs:
+            ol = [x for x in o if _target(x) == lang]
+            r[f"{lang}_hit_limit"] = sum(bool(x.get("hit_limit")) for x in ol)
+            r[f"{lang}_degenerate"] = sum(is_degenerate(x["hypothesis"]) for x in ol)
+        r["hit_limit"] = sum(r[f"{l}_hit_limit"] for l in langs)
+        r["degenerate"] = sum(r[f"{l}_degenerate"] for l in langs)
+        rows.append(r)
+    return pd.DataFrame(rows).sort_values("step").set_index("step")
+
+
+def select_checkpoint(chrf_curve, comet_curve, tol=0.005, metric="ssa_comet", exclude_steps=(0,)):
+    """
+    Checkpoint selection on dev (never test): among the checkpoints whose dev SSA-COMET (reference,
+    `metric`) is within `tol` of the best checkpoint's, take the one with the highest dev chrF++.
+    chrf_curve = dev_curve(...), comet_curve = dev_comet_curve(...) on the SAME outputs.
+    exclude_steps: not candidates (0 = the bare / zero-shot model; still shown in the table).
+    Returns (chosen step, table with chrF++, COMET, gap to the best COMET, eligible, chosen).
+    """
+    c = comet_curve.xs(metric, level="metric")
+    t = chrf_curve[["name", "all"]].rename(columns={"all": "chrfpp"}).join(
+        c["all"].rename(metric), how="inner")
+    assert len(t) == len(chrf_curve) == len(c), "chrF++ and COMET curves cover different checkpoints"
+    cand = t[~t.index.isin(exclude_steps)]
+    best = cand[metric].max()
+    t[f"{metric}_gap"] = (t[metric] - best).round(4)
+    t["eligible"] = ~t.index.isin(exclude_steps) & (t[metric] >= best - tol - 1e-12)
+    chosen = t[t.eligible]["chrfpp"].idxmax()
+    t["chosen"] = t.index == chosen
+    return chosen, t
+
+
+def plot_dev_curve(curve, path=None, langs=LANGS, ylabel="dev chrF++"):
+    """Line plot of a dev metric over training steps (overall bold, languages thin).
+    For COMET pass comet_curve.xs("ssa_comet", level="metric") and ylabel="dev SSA-COMET"."""
     import matplotlib.pyplot as plt
     c = curve[curve.index.notna()]
     fig, ax = plt.subplots(figsize=(6, 3.5))
@@ -1096,7 +1180,7 @@ def plot_dev_curve(curve, path=None, langs=LANGS):
         if lang in c:
             ax.plot(c.index, c[lang], marker=".", linewidth=1, label=lang)
     ax.plot(c.index, c["all"], marker="o", linewidth=2.5, color="black", label="all")
-    ax.set_xlabel("training step (0 = zero-shot)"); ax.set_ylabel("dev chrF++")
+    ax.set_xlabel("training step (0 = zero-shot)"); ax.set_ylabel(ylabel)
     ax.legend(ncol=3, fontsize=8); ax.grid(alpha=0.3)
     fig.tight_layout()
     if path:
