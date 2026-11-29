@@ -122,6 +122,101 @@ def build_dataset(model,datasets,src_langs,trg_langs,direc,level,seed=42):
   random.shuffle(data)
 
   return data
-  
+
+
+# ----------------------------------------------------------------------------- M2: NLLB data
+AFRIDOC_DATASET = "masakhane/AfriDocMT"
+TARGETS = ("am", "ha", "sw", "yo", "zu")
+
+
+def load_nllb_pairs(split, tokenizer, langs=TARGETS, config="health", revision=AFRIDOC_REVISION):
+  """
+  {lang: en-lang pairs} for NLLB, cleaned and filtered exactly like the M1 data
+  (load_mt_dataset: NFC, zero-width/control chars, empty or identical pairs removed).
+  Each dataset keeps row_id (= index in the raw split), so test/val ids stay 'sent-{row_id}-en-{lang}'.
+  """
+  return {lang: load_mt_dataset(AFRIDOC_DATASET, config, split, "en", lang, tokenizer, revision=revision)
+          for lang in langs}
+
+
+def nllb_length_report(pairs, tokenizer, max_len=256):
+  """
+  Token lengths as NLLB sees them (incl. the language code and </s>, i.e. +2), per language and
+  side: p50/p95/p99/max, number of pairs over max_len (these are dropped, not truncated, by
+  finetune.tokenize_seq2seq) and tokens per word.
+  """
+  import pandas as pd
+  rows = []
+  for lang, ds in pairs.items():
+    over = np.zeros(len(ds), dtype=bool)
+    for side in ("en", lang):
+      n = token_len(ds[side], tokenizer, side) + 2
+      over |= n > max_len
+      words = sum(len(t.split()) for t in ds[side])
+      p = np.percentile(n, [50, 95, 99])
+      rows.append({"lang": lang, "side": "source" if side == "en" else "target",
+                   "p50": int(p[0]), "p95": int(p[1]), "p99": int(p[2]), "max": int(n.max()),
+                   f"over_{max_len}": int((n > max_len).sum()),
+                   "tokens_per_word": round(float((n - 2).sum()) / max(words, 1), 2)})
+    rows.append({"lang": lang, "side": "pair", f"over_{max_len}": int(over.sum())})
+  return pd.DataFrame(rows).set_index(["lang", "side"])
+
+
+def tokenizer_fertility(tokenizers, texts):
+  """
+  Tokens per whitespace word (no special tokens) for several tokenizers on the SAME texts.
+  tokenizers: {name: tokenizer}; texts: {lang: list of strings} (e.g. training references).
+  Returns a DataFrame (lang x tokenizer). Use it for NLLB vs TranslatePsy vs editor candidates.
+  """
+  import pandas as pd
+  out = {}
+  for name, tok in tokenizers.items():
+    tok = getattr(tok, "tokenizer", tok)                     # processor -> tokenizer
+    out[name] = {lang: round(float(token_len(list(t), tok, lang).sum()) /
+                             max(sum(len(x.split()) for x in t), 1), 2)
+                 for lang, t in texts.items()}
+  return pd.DataFrame(out)
+
+
+def document_folds(seed=42, revision=AFRIDOC_REVISION, path=None, config="health", doc_config="doc_health"):
+  """
+  Cross-fitting split of the TRAIN split into folds "A"/"B" by DOCUMENT (sentences of one
+  document never end up in different folds). Sentences are mapped to documents with the same
+  realignment as the evaluation (evaluate.map_rows_to_docs, strict). Documents are shuffled with
+  `seed`, then assigned largest first to the fold with fewer sentences, so the folds have about the
+  same number of sentences. Also reports English sentences that occur in both folds (repeated
+  boilerplate in different documents = possible leakage between folds).
+  Returns {"row_fold": [fold per train row_id], "doc_fold": [...], ...}; saved as JSON to `path`.
+  """
+  import json
+  from datasets import load_dataset
+  from evaluate import map_rows_to_docs, norm
+  units = load_dataset(AFRIDOC_DATASET, config, split="train", revision=revision)
+  docs = load_dataset(AFRIDOC_DATASET, doc_config, split="train", revision=revision)
+  doc_of = map_rows_to_docs(units["en"], docs["en"])
+  size = Counter(doc_of)
+  order = list(range(len(docs)))
+  random.Random(seed).shuffle(order)
+  order.sort(key=lambda d: size[d], reverse=True)            # stable: ties keep the shuffled order
+  doc_fold, count = [None] * len(docs), {"A": 0, "B": 0}
+  for d in order:
+    f = min(count, key=lambda k: (count[k], k))
+    doc_fold[d] = f
+    count[f] += size[d]
+  row_fold = [doc_fold[d] for d in doc_of]
+
+  sents = {f: Counter(norm(t) for t, rf in zip(units["en"], row_fold) if rf == f and norm(t)) for f in "AB"}
+  shared = set(sents["A"]) & set(sents["B"])
+  report = {"sentences": dict(count), "documents": dict(Counter(doc_fold)),
+            "shared_en_sentences": len(shared),
+            "shared_en_rows": {f: sum(sents[f][s] for s in shared) for f in "AB"}}
+  print("[folds]", report)
+  folds = {"seed": seed, "revision": revision, "config": config, "doc_config": doc_config,
+           "report": report, "doc_fold": doc_fold, "row_fold": row_fold}
+  if path:
+    with open(path, "w", encoding="utf-8") as f:
+      json.dump(folds, f)
+  return folds
+
 
 
