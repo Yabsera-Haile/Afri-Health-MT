@@ -87,6 +87,55 @@ def push_adapter_to_hub(folder, repo_name, tag=None, private=True, commit_messag
     return repo
 
 
+def push_dataset_to_hub(folder, repo_name, tag=None, private=True, commit_message=None):
+    """
+    Upload a folder of data files as a (private) Hugging Face DATASET repo and tag it. Returns
+    (repo_id, commit sha of the tag) -> record both in run_info so the exact version can be reloaded.
+    `private` only applies when the repo is created; the result reports the actual setting.
+    """
+    from huggingface_hub import HfApi
+    api = HfApi()
+    repo = api.create_repo(repo_name, repo_type="dataset", private=private, exist_ok=True).repo_id
+    api.upload_folder(folder_path=folder, repo_id=repo, repo_type="dataset",
+                      commit_message=commit_message or f"Upload {os.path.basename(os.path.normpath(folder))}")
+    if tag:
+        api.create_tag(repo, tag=tag, repo_type="dataset", exist_ok=True)
+    info = api.dataset_info(repo, revision=tag)
+    print(f"{repo} (private={info.private}) tag={tag} sha={info.sha}")
+    return repo, info.sha
+
+
+def env_info():
+    """Library versions and GPU of this runtime (recorded with every training/generation run)."""
+    import platform, importlib.metadata as md
+    info ={"python": platform.python_version(), "torch": torch.__version__, "cuda": torch.version.cuda,
+            "cudnn": torch.backends.cudnn.version() if torch.cuda.is_available() else None,
+            "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+            "gpu_count": torch.cuda.device_count()}
+    for p in ("transformers", "accelerate", "peft", "datasets", "sacrebleu", "huggingface_hub"):
+        try:
+            info[p] = md.version(p)
+        except md.PackageNotFoundError:
+            info[p] = None
+    return info
+
+
+def log_step(path, name, **fields):
+    """Add/replace entry `name` in a step-level JSON log (created if missing), with env_info() and a
+    timestamp: used for every generation cell (training runs get env_info in run_info.json)."""
+    import datetime
+    log = {}
+    if os.path.exists(path):
+        with open(path) as f:
+            log = json.load(f)
+    log[name] = json.loads(json.dumps(fields, default=str)) | {
+        "env": env_info(), "time_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(log, f, indent=2, default=str)
+    return log[name]
+
+
 def push_model_to_hub(folder, repo_name, tag=None, private=True, tokenizer=None, **kw):
     """
     Same as push_adapter_to_hub for a FULL model folder (e.g. a selected checkpoint-* of a full
@@ -344,7 +393,8 @@ def train(cfg, model, tokenizer, train_ds, eval_ds, training_config, smoke_test=
         os.makedirs(tc["output_dir"], exist_ok=True)
         with open(os.path.join(tc["output_dir"], "run_info.json"), "w") as f:
             json.dump({"fingerprint": info, "training_config": tc,
-                       "cfg": {k: v for k, v in cfg.items() if k != "load_kwargs"}},
+                       "cfg": {k: v for k, v in cfg.items() if k != "load_kwargs"},
+                       "env": env_info()},            # not part of the fingerprint
                       f, indent=2, default=str)
 
     args = TrainingArguments(**tc)
