@@ -639,7 +639,7 @@ def _fingerprint(obj):
 
 
 def comet_for_system(outputs, units_ds, langs=("am", "ha", "sw", "yo", "zu"),
-                     models=None, cache_path=None, **kw):
+                     models=None, cache_path=None, dataset=None, **kw):
     """
     SSA-COMET (+QE) for one system's sentence-level outputs, per language.
     Returns {lang: {metric: {"system", "segments"}}} -> pass as comet_by_lang to evaluate_system.
@@ -647,6 +647,8 @@ def comet_for_system(outputs, units_ds, langs=("am", "ha", "sw", "yo", "zu"),
     Cache (cache_path): one entry per (lang, metric), keyed by the model name and the exact
     (id, hypothesis) list, so regenerated outputs or a new metric are recomputed and nothing
     else is. Cache files in the old format (no keys) are treated as stale.
+    dataset: test-set name, added to the cache key (ids like 'sent-5-en-am' exist in every test set);
+             None keeps the AFRIDOC keys, so existing caches stay valid.
     """
     models = models or {"ssa_comet_qe": SSA_COMET_QE}
     cache = {}
@@ -668,7 +670,8 @@ def comet_for_system(outputs, units_ds, langs=("am", "ha", "sw", "yo", "zu"),
         res[lang] = {}
         for k, m in models.items():
             entry = f"{lang}|{k}"
-            key = _fingerprint({"model": m, "outputs": [(x["id"], x["hypothesis"]) for x in o]})
+            key = _fingerprint({"model": m, "outputs": [(x["id"], x["hypothesis"]) for x in o]} |
+                               ({"dataset": dataset} if dataset else {}))
             if cache.get(entry, {}).get("key") != key:
                 cache[entry] = {"key": key, "scores": comet_scores(
                     srcs, hyps, None if k.endswith("_qe") else refs, model_name=m, **kw)}
@@ -686,7 +689,10 @@ def evaluate_language(outputs, lang, units_ds, docs_ds, doc_of=None, glotlid=Non
     """
     outputs : list of output records for ONE level (all languages allowed; filtered by lang)
     units_ds: raw HF test split the outputs came from ("health" or "doc_health_5"), has en + lang
-    docs_ds : raw HF "doc_health" test split (61 documents) -> references for d-chrF/d-BLEU
+    docs_ds : raw HF "doc_health" test split (61 documents) -> references for d-chrF/d-BLEU.
+              None (test sets without documents, e.g. TICO-19, FLORES): no d-chrF/d-BLEU; corpus
+              chrF and BLEU over the sentences instead (columns 'chrf', 'bleu'). With documents the
+              output is unchanged (no new columns).
     doc_of  : precomputed map_rows_to_docs result (computed if None)
     glotlid : loaded GlotLID model or None (skip)
     comet   : optional dict {"ssa_comet": {...}, "ssa_comet_qe": {...}} from comet_scores,
@@ -695,7 +701,7 @@ def evaluate_language(outputs, lang, units_ds, docs_ds, doc_of=None, glotlid=Non
     outs = sorted([o for o in outputs if _target(o) == lang], key=lambda o: o["row_id"])
     if not outs:
         return None
-    if doc_of is None:
+    if doc_of is None and docs_ds is not None:
         doc_of = map_rows_to_docs(units_ds["en"], docs_ds["en"])
 
     hyp_by_row = {o["row_id"]: o["hypothesis"] for o in outs}
@@ -704,8 +710,13 @@ def evaluate_language(outputs, lang, units_ds, docs_ds, doc_of=None, glotlid=Non
     hyps = [o["hypothesis"] for o in outs]
 
     res = {"lang": lang, "n": len(outs), "complete": len(outs) == len(units_ds)}
-    res |= doc_scores(hyp_by_row, doc_of, docs_ds[lang], n_bootstrap) if res["complete"] else \
-        {"d_chrf": None, "d_chrf_ci95": None, "d_bleu": None, "d_bleu_ci95": None}
+    if docs_ds is None:          # sentence-level test set: corpus scores over sentences
+        h, r = [norm(x) for x in hyps], [norm(x) for x in refs]
+        res["chrf"], _ = _score(sacrebleu.metrics.CHRF(), h, r)
+        res["bleu"], _ = _score(sacrebleu.metrics.BLEU(), h, r)
+    else:
+        res |= doc_scores(hyp_by_row, doc_of, docs_ds[lang], n_bootstrap) if res["complete"] else \
+            {"d_chrf": None, "d_chrf_ci95": None, "d_bleu": None, "d_bleu_ci95": None}
     res["chrfpp"], seg_chrf = segment_chrfpp(hyps, refs)
 
     # numbers and units: every metric also on the references (*_ref_%) as a baseline, since
@@ -777,14 +788,15 @@ def evaluate_language(outputs, lang, units_ds, docs_ds, doc_of=None, glotlid=Non
     return res
 
 
-def evaluate_system(outputs, units_ds, docs_ds, langs=("am", "ha", "sw", "yo", "zu"),
+def evaluate_system(outputs, units_ds, docs_ds=None, langs=("am", "ha", "sw", "yo", "zu"),
                     glotlid=None, comet_by_lang=None, n_bootstrap=1000, details_path=None):
-    """All languages for one system and one level -> pandas DataFrame (+ 'avg' row)."""
+    """All languages for one system and one level -> pandas DataFrame (+ 'avg' row).
+    docs_ds=None: sentence-level test set (corpus chrF/BLEU instead of d-chrF/d-BLEU)."""
     import pandas as pd
 
     if details_path and os.path.exists(details_path):
         os.remove(details_path)
-    doc_of = map_rows_to_docs(units_ds["en"], docs_ds["en"])
+    doc_of = map_rows_to_docs(units_ds["en"], docs_ds["en"]) if docs_ds is not None else None
     rows = []
     for lang in langs:
         r = evaluate_language(outputs, lang, units_ds, docs_ds, doc_of, glotlid,
@@ -945,6 +957,50 @@ def segment_bootstrap_langs(details_a, details_b, doc_of, metric="ssa_comet", la
     return _bootstrap_table(rows, boot, metric, digits=4)
 
 
+def _group_index(groups, n_rows):
+    """Cluster index per row: groups=None -> every sentence its own cluster; else one cluster per
+    distinct label (e.g. TICO-19 documents, FLORES articles), numbered in order of appearance."""
+    if groups is None:
+        return list(range(n_rows))
+    ids = {}
+    return [ids.setdefault(g, len(ids)) for g in groups]
+
+
+def sentence_bootstrap_langs(outputs_a, outputs_b, units_ds, groups=None, langs=LANGS,
+                             n=1000, seed=42, metric="chrfpp"):
+    """
+    Paired bootstrap of A vs B on a CORPUS metric over sentences (test sets without documents):
+    metric = "chrfpp" (default), "chrf" or "bleu". Per-sentence SacreBLEU sufficient statistics
+    are summed over resampled clusters: groups=None resamples sentences (less conservative),
+    groups = one label per units_ds row (documents/articles) resamples whole groups. Same draws for
+    every language, so the 'avg' row tests the macro average. A and B must cover the same rows.
+    """
+    import numpy as np
+    m = {"chrfpp": sacrebleu.metrics.CHRF(word_order=2), "chrf": sacrebleu.metrics.CHRF(),
+         "bleu": sacrebleu.metrics.BLEU()}[metric]
+    cluster = _group_index(groups, len(units_ds))
+    k = max(cluster) + 1
+    times = np.stack([np.bincount(r, minlength=k) for r in _doc_resamples(k, n, seed)])
+    score = lambda st: m._compute_score_from_stats(list(st)).score
+    rows, boot = [], {"a": [], "b": []}
+    for lang in langs:
+        res = {"lang": lang}
+        hyp = {side: {o["row_id"]: o["hypothesis"] for o in outs if _target(o) == lang}
+               for side, outs in (("a", outputs_a), ("b", outputs_b))}
+        ids = sorted(hyp["a"])
+        if not ids or ids != sorted(hyp["b"]):
+            raise ValueError(f"{lang}: A and B cover different rows ({len(hyp['a'])} vs {len(hyp['b'])})")
+        refs = [[norm(units_ds[i][lang]) for i in ids]]
+        for side in ("a", "b"):
+            st = np.array(m._extract_corpus_statistics([norm(hyp[side][i]) for i in ids], refs), dtype=float)
+            per_cluster = np.zeros((k, st.shape[1]))
+            np.add.at(per_cluster, [cluster[i] for i in ids], st)
+            res[side] = score(st.sum(0))
+            boot[side].append(np.array([score(s) for s in times @ per_cluster]))
+        rows.append(res)
+    return _bootstrap_table(rows, boot, metric, digits=2)
+
+
 def paired_bootstrap(outputs_a, outputs_b, lang, units_ds, docs_ds, doc_of=None,
                      n=1000, seed=42):
     """One language (kept for older notebooks): {'lang', 'delta_d_chrf', 'p_A_not_better'}."""
@@ -962,29 +1018,52 @@ def _holm(pvals):
     return out
 
 
-def significance_table(systems, pairs, units_ds, docs_ds, langs=LANGS, n=1000, seed=42,
-                       metric="chrf", test=None):
+def significance_table(systems, pairs, units_ds, docs_ds=None, langs=LANGS, n=1000, seed=42,
+                       metric="chrf", test="two-sided", groups=None, sentence_p=False):
     """
     systems: {name: outputs}; pairs: [(A, B), ...] e.g. [("m1_mix", "zs_2b"), ("m1_mix", "nllb600_zs")].
-    metric : "chrf"/"bleu" -> document-level d-chrF/d-BLEU from outputs (paired_bootstrap_langs);
-             "ssa_comet"/"ssa_comet_qe" -> mean segment COMET; then systems = {name: details rows}.
-    test   : which p-value is Holm-corrected (p_holm): "one-sided" (A better than B; default for
-             chrf/bleu, the planned test) or "two-sided" (default for COMET, where the direction
-             was not fixed in advance).
+    metric : "chrf"/"bleu" -> with docs_ds: document-level d-chrF/d-BLEU (paired_bootstrap_langs);
+             without docs_ds: corpus chrF/BLEU over sentences, and "chrfpp" for corpus chrF++
+             (sentence_bootstrap_langs);
+             "ssa_comet"/"ssa_comet_qe" (or any per-segment score) -> mean segment score;
+             then systems = {name: details rows}.
+    test   : which p-value is Holm-corrected (p_holm): "two-sided" (default, used for every
+             comparison in the paper) or "one-sided" (A better than B).
+    docs_ds=None (sentence-level test sets): resample `groups` (one label per units_ds row, e.g.
+             documents/articles) or, if groups is None, sentences. sentence_p=True additionally
+             reports the sentence-resampled CI and p-values (less conservative) next to the group ones.
     One row per (pair, language) + 'avg'. Holm over the languages of each pair (not on 'avg').
+    Column 'resampling' states the resampled unit.
     """
     import pandas as pd
-    test = test or ("one-sided" if metric in ("chrf", "bleu") else "two-sided")
     p_col = {"one-sided": "p_A_not_better", "two-sided": "p_two_sided"}[test]
-    doc_of = map_rows_to_docs(units_ds["en"], docs_ds["en"])
+    lexical = metric in ("chrf", "chrfpp", "bleu")
+    if docs_ds is not None:
+        doc_of = map_rows_to_docs(units_ds["en"], docs_ds["en"])
+        unit = f"documents ({len(docs_ds)})"
+    else:
+        doc_of = _group_index(groups, len(units_ds))
+        unit = f"groups ({max(doc_of) + 1})" if groups is not None else f"sentences ({len(units_ds)})"
+
+    def one(a, b, grp):
+        if docs_ds is not None:
+            if lexical:
+                return paired_bootstrap_langs(systems[a], systems[b], units_ds, docs_ds, langs, doc_of, n, seed, metric)
+            return segment_bootstrap_langs(systems[a], systems[b], doc_of, metric, langs, n, seed)
+        if lexical:
+            return sentence_bootstrap_langs(systems[a], systems[b], units_ds, grp, langs, n, seed, metric)
+        return segment_bootstrap_langs(systems[a], systems[b], _group_index(grp, len(units_ds)), metric, langs, n, seed)
+
     frames = []
     for a, b in pairs:
-        if metric in ("chrf", "bleu"):
-            df = paired_bootstrap_langs(systems[a], systems[b], units_ds, docs_ds, langs, doc_of, n, seed, metric)
-        else:
-            df = segment_bootstrap_langs(systems[a], systems[b], doc_of, metric, langs, n, seed)
+        df = one(a, b, groups)
         df["p_holm"] = pd.Series(_holm(df.drop(index="avg")[p_col].to_dict()))
-        df.insert(0, "test", test); df.insert(0, "B", b); df.insert(0, "A", a)
+        if sentence_p and docs_ds is None and groups is not None:
+            s = one(a, b, None)
+            df["ci95_low_sentences"], df["ci95_high_sentences"] = s["ci95_low"], s["ci95_high"]
+            df["p_two_sided_sentences"] = s["p_two_sided"]
+            df["p_holm_sentences"] = pd.Series(_holm(s.drop(index="avg")[p_col].to_dict()))
+        df.insert(0, "resampling", unit); df.insert(0, "test", test); df.insert(0, "B", b); df.insert(0, "A", a)
         frames.append(df.reset_index())
     return pd.concat(frames, ignore_index=True)
 
@@ -1048,6 +1127,59 @@ def metric_disagreement(details_a, details_b, x="chrfpp", y="ssa_comet", langs=L
     summary = pd.DataFrame({lang: summarise(g) for lang, g in seg.groupby("lang")}).T
     summary.loc["all"] = summarise(seg)
     return summary, seg
+
+
+def metric_deltas(results, pairs, metrics=("chrfpp", "ssa_comet"), langs=None):
+    """
+    Side-by-side deltas across test sets: results = long DataFrame with columns dataset, system,
+    lang and metric columns (evaluate_system frames concatenated, 'avg' rows included).
+    Returns one row per (dataset, A, B, lang) with A - B for each metric.
+    """
+    import pandas as pd
+    rows = []
+    for (ds, lang), g in results.groupby(["dataset", "lang"], sort=False):
+        if langs is not None and lang not in langs:
+            continue
+        by = g.set_index("system")
+        for a, b in pairs:
+            if a in by.index and b in by.index:
+                rows.append({"dataset": ds, "A": a, "B": b, "lang": lang} |
+                            {f"d_{m}": round(by.loc[a, m] - by.loc[b, m], 4 if "comet" in m else 2) for m in metrics})
+    return pd.DataFrame(rows)
+
+
+def scores_by_group(details, group_of, metrics=("ssa_comet",), langs=LANGS):
+    """
+    Breakdown of one system by a row attribute (e.g. TICO-19 source_type): corpus chrF++ over the
+    group's sentences, mean of each per-segment metric, and n. details = evaluate_system details rows;
+    group_of = {row_id: label}. Returns a long DataFrame (lang, group, n, chrfpp, metrics...).
+    """
+    import pandas as pd
+    m = sacrebleu.metrics.CHRF(word_order=2)
+    df = pd.DataFrame([d for d in details if d["lang"] in langs])
+    df["group"] = df.row_id.map(group_of)
+    rows = []
+    for (lang, grp), g in df.groupby(["lang", "group"]):
+        rows.append({"lang": lang, "group": grp, "n": len(g),
+                     "chrfpp": round(m.corpus_score([norm(h) for h in g.hypothesis],
+                                                    [[norm(r) for r in g.reference]]).score, 2)}
+                    | {k: round(g[k].mean(), 4) for k in metrics if k in g})
+    return pd.DataFrame(rows)
+
+
+def grep_metrics_file(path, patterns):
+    """Lines of a (possibly zipped) published metrics file that contain every pattern, e.g.
+    ["eng_Latn-amh_Ethi", "devtest"] -> [(member, line)]. For checking published NLLB numbers."""
+    import zipfile
+    def lines_of(name, raw):
+        for line in raw.decode("utf-8", errors="replace").splitlines():
+            if all(p in line for p in patterns):
+                yield name, line.strip()
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            return [x for name in z.namelist() if not name.endswith("/") for x in lines_of(name, z.read(name))]
+    with open(path, "rb") as f:
+        return list(lines_of(os.path.basename(path), f.read()))
 
 
 # ----------------------------------------------------------------------------- dev curve
