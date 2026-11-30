@@ -219,6 +219,31 @@ def document_folds(seed=42, revision=AFRIDOC_REVISION, path=None, config="health
   return folds
 
 
+def doc_positions(split, revision=AFRIDOC_REVISION, config="health", doc_config="doc_health"):
+  """{row_id: (doc_id, position_in_doc)} for a 'health' split, from the same strict realignment as
+  the evaluation (map_rows_to_docs): lets Step 4 rebuild documents / numbered chunks in order."""
+  from datasets import load_dataset
+  from evaluate import map_rows_to_docs
+  units = load_dataset(AFRIDOC_DATASET, config, split=split, revision=revision)
+  docs = load_dataset(AFRIDOC_DATASET, doc_config, split=split, revision=revision)
+  doc_of = map_rows_to_docs(units["en"], docs["en"])
+  pos, seen = {}, Counter()
+  for row, d in enumerate(doc_of):
+    pos[row] = (d, seen[d])
+    seen[d] += 1
+  return pos
+
+
+def fold_shared_rows(folds, revision=AFRIDOC_REVISION, config="health"):
+  """Train row_ids whose English sentence (norm) also occurs in the OTHER fold: a fold model has
+  seen that sentence + reference although it never saw the document (flag, decide in Step 4)."""
+  from datasets import load_dataset
+  from evaluate import norm
+  en = [norm(t) for t in load_dataset(AFRIDOC_DATASET, config, split="train", revision=revision)["en"]]
+  by_fold = {f: {t for t, rf in zip(en, folds["row_fold"]) if rf == f and t} for f in "AB"}
+  return {i for i, (t, f) in enumerate(zip(en, folds["row_fold"])) if t and t in by_fold["B" if f == "A" else "A"]}
+
+
 # ----------------------------------------------------------------------------- extra test sets
 # Test sets with other translators/references than AFRIDOC-MT (side track). All pinned.
 EXTRA_TEST_SETS = {
