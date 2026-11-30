@@ -155,6 +155,14 @@ def generate_llm(model, tokenizer, records, out_path, batch_size=16, max_new_tok
     return load_outputs(out_path)
 
 
+# What generate_nllb does (record it next to every NLLB generation run): identical for all NLLB drafts.
+NLLB_DECODING = {"function": "evaluate.generate_nllb", "search": "greedy (num_beams=1, do_sample=False)",
+                 "max_new_tokens": "MAX_NEW per level/target language (sent: am/yo 512, others 320)",
+                 "batch_size": 32, "batch_order": "per language, source length descending (stable)",
+                 "source": "norm() (NFC + whitespace), truncation max_length=512",
+                 "forced_bos_token_id": "target language code", "dtype": "bfloat16 (load_model_and_processor)"}
+
+
 def generate_nllb(model, tokenizer, source_ds, langs, out_path, level="sent",
                   batch_size=32, max_new_tokens=None, row_ids=None):
     """
@@ -1797,6 +1805,21 @@ def add_comet(records, units_ds, cache_path=None, dataset=None, model=SSA_COMET_
         for r, s in zip(rows, res[lang]["ssa_comet"]["segments"]):
             r["ssa_comet"] = round(float(s), 4)
     return records
+
+
+def draft_file_summary(records_by_file, langs=LANGS):
+    """Per draft file and language: n, hit_limit_%, degenerate_%, any_check_failed_% (aggregates only)."""
+    import pandas as pd
+    rows = []
+    for name, recs in records_by_file.items():
+        for lang in [l for l in langs if any(r["trg"] == l for r in recs)] + ["all"]:
+            x = [r for r in recs if lang == "all" or r["trg"] == lang]
+            n = max(len(x), 1)
+            rows.append({"file": name, "lang": lang, "n": len(x),
+                         "hit_limit_%": round(100 * sum(r["hit_limit"] for r in x) / n, 2),
+                         "degenerate_%": round(100 * sum(r["degenerate"] for r in x) / n, 2),
+                         "any_check_failed_%": round(100 * sum(bool(r["checks_failed"]) for r in x) / n, 2)})
+    return pd.DataFrame(rows)
 
 
 def draft_report(records, langs=LANGS):

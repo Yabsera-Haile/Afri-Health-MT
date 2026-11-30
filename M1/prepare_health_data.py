@@ -389,6 +389,22 @@ def overlap_report(units, splits=("train", "validation", "test"), config="health
   return out
 
 
+def extra_pairs_and_positions(units, langs):
+  """
+  For a sentence-level test set from load_tico19 / load_flores: ({lang: dataset(row_id, en, lang) with
+  non-empty source and reference}, {row_id: (doc, position_in_doc)}) -> the inputs evaluate.draft_records
+  needs, so drafts for these sets have the same record format as the AFRIDOC drafts (doc = TICO-19
+  document id / FLORES article URL, position = order within it).
+  """
+  ids = extra_row_ids(units, langs)
+  pairs = {l: units.select(ids[l]).select_columns(["row_id", "en", l]) for l in langs}
+  pos, seen = {}, Counter()
+  for row, doc in zip(units["row_id"], units["doc"]):
+    pos[row] = (doc, seen[doc])
+    seen[doc] += 1
+  return pairs, pos
+
+
 def extra_row_ids(units, langs):
   """{lang: row_ids with a non-empty source and reference} -> generate only these."""
   return {l: [i for i, (s, t) in enumerate(zip(units["en"], units[l])) if s and t] for l in langs}
