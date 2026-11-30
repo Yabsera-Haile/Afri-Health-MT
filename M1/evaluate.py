@@ -1866,6 +1866,58 @@ def add_comet(records, units_ds, cache_path=None, dataset=None, model=SSA_COMET_
     return records
 
 
+def edit_metrics(drafts, outputs, langs=LANGS, dataset=None, rewrite_below=50.0):
+    """
+    How much a post-editor changed its drafts, per language (+ 'all'), from (draft, output) pairs matched on
+    (target language, row_id): unchanged_% (identical after norm()), TER of the output against the draft
+    (mean / median; 0 = unchanged), chrF++ of the output against the draft (mean / median; 100 = unchanged),
+    large_rewrite_% (output-vs-draft chrF++ < rewrite_below). drafts/outputs: lists with trg/lang,
+    row_id and hypothesis (or draft) - generation outputs and draft records both work.
+    """
+    import numpy as np
+    import pandas as pd
+    text = lambda r: r.get("hypothesis", r.get("draft"))
+    D = {(_target(d), d["row_id"]): text(d) for d in drafts}
+    chrf, ter = sacrebleu.metrics.CHRF(word_order=2), sacrebleu.metrics.TER()
+    seg = []
+    for o in outputs:
+        k = (_target(o), o["row_id"])
+        if k not in D or k[0] not in langs:
+            continue
+        d, h = norm(D[k]), norm(text(o))
+        seg.append({"lang": k[0], "unchanged": d == h,
+                    "ter": 0.0 if d == h else ter.sentence_score(h, [d]).score,
+                    "chrf": 100.0 if d == h else chrf.sentence_score(h, [d]).score})
+    df = pd.DataFrame(seg)
+    rows = []
+    for lang in [l for l in langs if l in set(df.lang)] + ["all"]:
+        x = df if lang == "all" else df[df.lang == lang]
+        rows.append({"dataset": dataset, "lang": lang, "n": len(x), "unchanged_%": round(100 * x.unchanged.mean(), 2),
+                     "ter_mean": round(x.ter.mean(), 2), "ter_median": round(float(np.median(x.ter)), 2),
+                     "chrfpp_vs_draft_mean": round(x.chrf.mean(), 2), "chrfpp_vs_draft_median": round(float(np.median(x.chrf)), 2),
+                     "large_rewrite_%": round(100 * (x.chrf < rewrite_below).mean(), 2)})
+    return pd.DataFrame(rows)
+
+
+def draft_reference_closeness(records, threshold=80.0, langs=LANGS):
+    """
+    Training-pair diagnostic: share of (draft, reference) pairs where the draft already matches the reference
+    closely (sentence chrF++ >= threshold; the record's 'chrfpp' field), and identical, per split / draft
+    system / language (+ 'all'). These are pairs where the editor should learn to leave the draft alone.
+    """
+    import pandas as pd
+    df = pd.DataFrame(records)
+    rows = []
+    for (split, system), g in df.groupby(["split", "draft_system"]):
+        for lang in [l for l in langs if l in set(g.trg)] + ["all"]:
+            x = g if lang == "all" else g[g.trg == lang]
+            rows.append({"split": split, "draft_system": system, "lang": lang, "n": len(x),
+                         f"draft_ref_chrfpp_ge_{int(threshold)}_%": round(100 * (x.chrfpp >= threshold).mean(), 2),
+                         "identical_%": round(100 * x.identical.mean(), 2),
+                         "draft_ref_chrfpp_median": round(float(x.chrfpp.median()), 2)})
+    return pd.DataFrame(rows)
+
+
 def draft_file_summary(records_by_file, langs=LANGS):
     """Per draft file and language: n, hit_limit_%, degenerate_%, any_check_failed_% (aggregates only)."""
     import pandas as pd

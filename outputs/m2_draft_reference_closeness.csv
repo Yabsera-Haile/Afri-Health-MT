@@ -1,0 +1,35 @@
+split,draft_system,lang,n,draft_ref_chrfpp_ge_80_%,identical_%,draft_ref_chrfpp_median,note
+flores200-devtest,bare,am,1012,0.1,0.0,33.82,test set: reference only
+flores200-devtest,bare,ha,1012,1.58,0.1,46.68,test set: reference only
+flores200-devtest,bare,sw,1012,3.56,0.4,56.17,test set: reference only
+flores200-devtest,bare,yo,1012,0.0,0.0,25.84,test set: reference only
+flores200-devtest,bare,zu,1012,0.59,0.0,49.02,test set: reference only
+flores200-devtest,bare,all,5060,1.17,0.1,42.28,test set: reference only
+flores200-devtest,ft_full,am,1012,0.49,0.0,37.79,test set: reference only
+flores200-devtest,ft_full,ha,1012,2.37,0.2,50.4,test set: reference only
+flores200-devtest,ft_full,sw,1012,5.43,0.49,60.31,test set: reference only
+flores200-devtest,ft_full,yo,1012,0.1,0.0,30.66,test set: reference only
+flores200-devtest,ft_full,zu,1012,1.19,0.1,52.01,test set: reference only
+flores200-devtest,ft_full,all,5060,1.92,0.16,46.94,test set: reference only
+tico19-test,bare,am,2100,0.24,0.05,29.56,test set: reference only
+tico19-test,bare,ha,2100,2.14,0.14,48.48,test set: reference only
+tico19-test,bare,sw,2100,3.33,0.1,55.16,test set: reference only
+tico19-test,bare,zu,2100,1.33,0.33,49.27,test set: reference only
+tico19-test,bare,all,8400,1.76,0.15,46.85,test set: reference only
+tico19-test,ft_full,am,2100,0.81,0.29,31.21,test set: reference only
+tico19-test,ft_full,ha,2100,1.76,0.1,49.02,test set: reference only
+tico19-test,ft_full,sw,2100,4.29,0.52,57.99,test set: reference only
+tico19-test,ft_full,zu,2100,2.1,0.24,51.28,test set: reference only
+tico19-test,ft_full,all,8400,2.24,0.29,48.54,test set: reference only
+validation,bare,am,977,1.64,0.82,38.15,AFRIDOC validation (Step 1 files); train drafts pending Step 2
+validation,bare,ha,977,2.35,0.92,49.31,AFRIDOC validation (Step 1 files); train drafts pending Step 2
+validation,bare,sw,977,9.83,1.43,64.09,AFRIDOC validation (Step 1 files); train drafts pending Step 2
+validation,bare,yo,976,0.31,0.2,32.14,AFRIDOC validation (Step 1 files); train drafts pending Step 2
+validation,bare,zu,977,3.17,1.13,48.59,AFRIDOC validation (Step 1 files); train drafts pending Step 2
+validation,bare,all,4884,3.46,0.9,45.61,AFRIDOC validation (Step 1 files); train drafts pending Step 2
+validation,ft_full,am,977,4.2,1.74,47.65,AFRIDOC validation (Step 1 files); train drafts pending Step 2
+validation,ft_full,ha,977,3.17,0.61,52.61,AFRIDOC validation (Step 1 files); train drafts pending Step 2
+validation,ft_full,sw,977,30.3,3.28,73.72,AFRIDOC validation (Step 1 files); train drafts pending Step 2
+validation,ft_full,yo,976,1.02,0.41,47.81,AFRIDOC validation (Step 1 files); train drafts pending Step 2
+validation,ft_full,zu,977,9.62,1.84,54.46,AFRIDOC validation (Step 1 files); train drafts pending Step 2
+validation,ft_full,all,4884,9.66,1.58,54.99,AFRIDOC validation (Step 1 files); train drafts pending Step 2
