@@ -462,6 +462,270 @@ def numbers_added(src, hyp):
     return any(c > 0 for c in extra.values())
 
 
+# ----------------------------------------------------------------------------- numbers written as words
+# numbers_kept() only sees digits, so a correct number word (Yoruba mẹ́rin = 4) counts as lost.
+# number_forms() classifies every source number as kept as digits, written as words (value checked
+# against a lexicon, or only "some number word present"), or absent. Lexicons: M1/number_words.json.
+NUMBER_WORDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "number_words.json")
+NUMBER_FORM_LABELS = ("digits", "word_checked", "word_unchecked", "absent")
+
+
+@lru_cache(maxsize=None)
+def _nw_config():
+    with open(NUMBER_WORDS_FILE, encoding="utf-8") as f:
+        return json.load(f)
+
+
+# Ethiopic homophone series folded onto one spelling (ሠ->ሰ, ሐ/ኀ->ሀ, ዐ->አ, ፀ->ጸ; 4th order ሃ->ሀ, ኣ->አ)
+_ETH_FOLD = {**{chr(0x1220 + i): chr(0x1230 + i) for i in range(8)}, **{chr(0x1210 + i): chr(0x1200 + i) for i in range(8)},
+             **{chr(0x1280 + i): chr(0x1200 + i) for i in range(8)}, **{chr(0x12D0 + i): chr(0x12A0 + i) for i in range(8)},
+             **{chr(0x1340 + i): chr(0x1338 + i) for i in range(8)}, "ሃ": "ሀ", "ኣ": "አ"}
+
+
+def _nw_normalize(text, lang):
+    """Matching form of a text + index map (normalised position -> original position). NFD, drop the
+    configured combining marks (Yoruba tones), lower-case, fold/remove characters, collapse spaces."""
+    cfg = _nw_config()[lang].get("normalize", {})
+    strip = {chr(int(h, 16)) for h in cfg.get("strip_marks", [])}
+    fold, remove, eth = cfg.get("fold", {}), set(cfg.get("remove", [])), cfg.get("ethiopic_fold", False)
+    out, idx = [], []
+    for i, ch in enumerate(text or ""):
+        for c in unicodedata.normalize("NFD", ch):
+            if c in strip or c in remove:
+                continue
+            c = c.lower()
+            c = fold.get(c, c)
+            if eth:
+                c = _ETH_FOLD.get(c, c)
+            if c.isspace():
+                if not out or out[-1] == " ":
+                    continue
+                c = " "
+            out.append(c); idx.append(i)
+    while out and out[-1] == " ":
+        out.pop(); idx.pop()
+    return "".join(out), idx
+
+
+def _nw_form(form, lang):
+    return _nw_normalize(form, lang)[0]
+
+
+def _nw_operand(sets, spec, values=None, vmax=None):
+    if isinstance(spec, int):
+        return {spec: [""]}
+    merged = {}
+    for name in ([spec] if isinstance(spec, str) else spec):
+        for v, forms in sets.get(name, {}).items():
+            merged.setdefault(v, []).extend(forms)
+    return {v: f for v, f in merged.items() if (values is None or v in values) and (vmax is None or v <= vmax)}
+
+
+@lru_cache(maxsize=None)
+def number_lexicon(lang):
+    """{normalised form: (value or None, weak, noprefix)} for a language, expanded from the config's
+    sets and composition rules. A form that maps to two different values becomes a marker (None)."""
+    cfg = _nw_config()[lang]
+    sets = {name: {int(v): list(f) for v, f in d.items()} for name, d in cfg["sets"].items()}
+    for r in cfg.get("rules", []):
+        A = _nw_operand(sets, r["a"], r.get("a_values"))
+        B = _nw_operand(sets, r["b"], r.get("b_values"), r.get("b_max"))
+        store = sets.setdefault(r.get("store", "_rules"), {})
+        for a, fa in A.items():
+            for b, fb in B.items():
+                v = {"add": a + b, "sub": a - b, "mul": a * b}[r["op"]]
+                store.setdefault(v, []).extend(r["template"].format(a=x, b=y).strip() for x in fa for y in fb)
+    helper, weak_sets = set(cfg.get("helper_sets", [])), set(cfg.get("weak_sets", []))
+    weak = {_nw_form(f, lang) for f in cfg.get("weak", [])}
+    noprefix = {_nw_form(f, lang) for f in cfg.get("noprefix", [])}
+    lex = {}
+    for name, d in sets.items():
+        if name in helper:
+            continue
+        for v, forms in d.items():
+            for f in forms:
+                n = _nw_form(f, lang)
+                if not n:
+                    continue
+                w = name in weak_sets or n in weak
+                if n in lex and lex[n][0] != v:
+                    lex[n] = (None, lex[n][1] and w, n in noprefix)      # ambiguous -> marker
+                elif n not in lex:
+                    lex[n] = (v, w, n in noprefix)
+    for f in cfg.get("markers", []):
+        lex.setdefault(_nw_form(f, lang), (None, False, False))
+    return lex
+
+
+@lru_cache(maxsize=None)
+def _nw_patterns(lang):
+    cfg = _nw_config()[lang]
+    lex = number_lexicon(lang)
+    L = r"[^\W\d_]"
+    alt = lambda fs: "|".join(re.escape(f) for f in sorted(fs, key=len, reverse=True))
+    pre, suf = cfg.get("prefix", ""), cfg.get("suffix", "")
+    strict = [f for f, (_, _, np_) in lex.items() if np_ or not pre]
+    loose = [f for f, (_, _, np_) in lex.items() if pre and not np_]
+    pats = []
+    if strict:
+        pats.append(re.compile(rf"(?<!{L})()(?=({alt(strict)})(?:{suf})(?!{L}))"))
+    if loose:
+        pats.append(re.compile(rf"(?<!{L})({pre})(?=({alt(loose)})(?:{suf})(?!{L}))"))
+    excl = [(_nw_form(e["form"], lang), [_nw_form(p, lang) for p in e.get("prefix", [])],
+             [_nw_form(p, lang) for p in e.get("prev_word", [])]) for e in cfg.get("exclude", [])]
+    return pats, excl
+
+
+def number_words_in(text, lang):
+    """Number words in a text: [{value (None = unresolved), weak, span (original text), start, end}],
+    longest matches first, non-overlapping, in text order."""
+    if lang not in _nw_config():
+        return []
+    t, idx = _nw_normalize(text, lang)
+    pats, excl = _nw_patterns(lang)
+    lex = number_lexicon(lang)
+    cands = []
+    for p in pats:
+        for m in p.finditer(t):
+            s, form = m.end(1), m.group(2)
+            e = s + len(form)
+            prev = t[:m.start(1)].rstrip().rsplit(" ", 1)[-1] if m.start(1) else ""
+            if any(form == f and (m.group(1) in pre or prev in pw) for f, pre, pw in excl):
+                continue
+            cands.append((s, e, form))
+    out, taken = [], []
+    for s, e, form in sorted(cands, key=lambda c: (-(c[1] - c[0]), c[0])):
+        if any(s < te and ts < e for ts, te in taken):
+            continue
+        taken.append((s, e))
+        v, w, _ = lex[form]
+        out.append({"value": v, "weak": w, "start": idx[s], "end": idx[e - 1] + 1,
+                    "span": (text or "")[idx[s]:idx[e - 1] + 1]})
+    return sorted(out, key=lambda x: x["start"])
+
+
+def _num_value(v):
+    try:
+        x = float(v)
+    except ValueError:
+        return None
+    return int(x) if x.is_integer() else x
+
+
+def number_forms(src, hyp, lang, cls="quantity"):
+    """
+    Every source number (of class cls; None = all) labelled in hyp as
+      digits         - the value appears as digits (as in numbers_kept),
+      word_checked   - a number word with exactly this value (lexicon value check),
+      word_unchecked - no exact match, but an unused, non-weak number word is present (value not verified),
+      absent         - neither.
+    Digits are matched first for all numbers, then words with the right value, then unchecked words, so
+    one hyp mention is never used twice. Returns [{value, cls, label, span}] in source order.
+    """
+    need = [n for n in source_numbers(src) if cls is None or n["cls"] == cls]
+    if not need:
+        return []
+    t, ments = number_mentions(hyp)
+    digits = {}
+    for v, s, e in ments:
+        digits.setdefault(v, []).append(t[s:e])
+    words = number_words_in(hyp, lang)
+    used, res = set(), [None] * len(need)
+    for i, n in enumerate(need):
+        if digits.get(n["value"]):
+            res[i] = ("digits", digits[n["value"]].pop())
+    for i, n in enumerate(need):
+        val = _num_value(n["value"])
+        j = next((j for j, w in enumerate(words) if j not in used and w["value"] is not None and w["value"] == val), None)
+        if res[i] is None and j is not None:
+            used.add(j); res[i] = ("word_checked", words[j]["span"])
+    for i, n in enumerate(need):
+        j = next((j for j, w in enumerate(words) if j not in used and not w["weak"]), None)
+        if res[i] is None and j is not None:
+            used.add(j); res[i] = ("word_unchecked", words[j]["span"])
+    return [{"value": n["value"], "cls": n["cls"], "label": r[0] if r else "absent", "span": r[1] if r else ""}
+            for n, r in zip(need, res)]
+
+
+def numbers_by_form_table(systems, units_ds, langs=LANGS, cls="quantity", dataset=None, reference=True):
+    """
+    Number-level shares of source numbers (class cls) per system and language: digits_%, word_checked_%,
+    word_unchecked_%, absent_%, plus segment-level kept_digits_% (= numbers_kept) and
+    kept_digits_or_words_% (every number as digits or a value-checked word). systems: {name: outputs};
+    reference=True adds the references as a baseline row. 'avg' = macro average over languages.
+    """
+    import pandas as pd
+    rows = []
+    U = units_ds.to_list() if hasattr(units_ds, "to_list") else list(units_ds)
+    entries = ([("reference", None)] if reference else []) + list(systems.items())
+    for name, outs in entries:
+        for lang in langs:
+            if outs is None:
+                pairs = [(u["en"], u[lang]) for u in U if u.get(lang)]
+            else:
+                pairs = [(U[o["row_id"]]["en"], o["hypothesis"]) for o in outs if _target(o) == lang]
+            labels, seg_d, seg_w = Counter(), [], []
+            for s, h in pairs:
+                f = number_forms(s, h, lang, cls)
+                if not f:
+                    continue
+                labels.update(x["label"] for x in f)
+                seg_d.append(all(x["label"] == "digits" for x in f))
+                seg_w.append(all(x["label"] in ("digits", "word_checked") for x in f))
+            n = sum(labels.values())
+            rows.append({"dataset": dataset, "system": name, "lang": lang, "numbers": n, "segments": len(seg_d)}
+                        | {f"{k}_%": round(100 * labels[k] / max(n, 1), 2) for k in NUMBER_FORM_LABELS}
+                        | {"kept_digits_%": round(100 * sum(seg_d) / max(len(seg_d), 1), 2),
+                           "kept_digits_or_words_%": round(100 * sum(seg_w) / max(len(seg_w), 1), 2)})
+    df = pd.DataFrame(rows)
+    num = [c for c in df.columns if c.endswith("_%")]
+    avg = df.groupby(["dataset", "system"], sort=False, dropna=False)[num].mean().round(2).reset_index().assign(lang="avg")
+    avg["numbers"] = df.groupby(["dataset", "system"], sort=False, dropna=False)["numbers"].sum().values
+    return pd.concat([df, avg], ignore_index=True)
+
+
+def number_audit(sets, n_per_lang=50, seed=42, cls="quantity", a="zs_2b", b="m1_mix"):
+    """
+    Audit sample for number_forms: source numbers where systems a and b get DIFFERENT labels, n_per_lang per
+    language, stratified over a's label (digits / word / absent; shortfalls filled from the other strata).
+    sets: {set name: (units_ds, {a: outputs, b: outputs}, langs, full_text)}; full_text=False (FLORES, gated)
+    -> only ids, the source number and short spans, no sentences. Columns human_value_correct / notes are blank.
+    """
+    import pandas as pd
+    rng = random.Random(seed)
+    cands = {}
+    for set_name, (units, outs, langs, full_text) in sets.items():
+        units = units.to_list() if hasattr(units, "to_list") else list(units)
+        A = {(o["trg"], o["row_id"]): o for o in outs[a]}
+        B = {(o["trg"], o["row_id"]): o for o in outs[b]}
+        for (lang, row), oa in A.items():
+            if lang not in langs or (lang, row) not in B:
+                continue
+            src = units[row]["en"]
+            fa, fb = number_forms(src, oa["hypothesis"], lang, cls), number_forms(src, B[lang, row]["hypothesis"], lang, cls)
+            for k, (x, y) in enumerate(zip(fa, fb)):
+                if x["label"] == y["label"]:
+                    continue
+                stratum = "word" if x["label"].startswith("word") else x["label"]
+                cands.setdefault(lang, {}).setdefault(stratum, []).append({
+                    "id": f"{set_name}-sent-{row}-en-{lang}#{k}", "lang": lang, "set": set_name, "row_id": row,
+                    "source_number": x["value"], f"{a}_span": x["span"], f"{b}_span": y["span"],
+                    f"auto_label_{a}": x["label"], f"auto_label_{b}": y["label"],
+                    "source": src if full_text else "", f"{a}_hypothesis": oa["hypothesis"] if full_text else "",
+                    f"{b}_hypothesis": B[lang, row]["hypothesis"] if full_text else "",
+                    "human_value_correct": "", "notes": ""})
+    rows = []
+    for lang, strata in sorted(cands.items()):
+        for v in strata.values():
+            rng.shuffle(v)
+        per = n_per_lang // max(len(strata), 1)
+        pick = [x for v in strata.values() for x in v[:per]]
+        rest = [x for v in strata.values() for x in v[per:]]
+        rng.shuffle(rest)
+        rows += pick + rest[:n_per_lang - len(pick)]
+    return pd.DataFrame(rows)
+
+
 def _fold(text):
     """Lower-case, no diacritics (Yorùbá tone marks etc.) - for unit-word matching."""
     d = unicodedata.normalize("NFD", (text or "").lower())

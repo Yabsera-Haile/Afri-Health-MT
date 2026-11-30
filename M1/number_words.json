@@ -1,0 +1,1192 @@
+{
+ "_about": "Number-word lexicons for evaluate.number_forms (is a source number kept as digits, written as words, or absent?). Each language: 'sets' of value -> forms, 'rules' that compose forms (op add/sub/mul; {a}/{b} = forms of the two operands; a constant operand has an empty form), 'helper_sets' used only inside rules, 'weak' forms/sets (ambiguous words: they can confirm a value but never count as unchecked number-word evidence), 'markers' (number words whose value is not resolved -> 'word, value unchecked'), 'noprefix' forms, matching 'prefix'/'suffix' regexes, 'normalize' options and 'exclude' contexts (percent constructions). Forms are compiled from standard grammar descriptions and NOT yet checked by native speakers: see outputs/number_audit.csv.",
+ "am": {
+  "source": "Standard Amharic cardinal and ordinal numerals (e.g. Leslau, Reference Grammar of Amharic, 1995, ch. 'Numerals'; Wiktionary 'Amharic numbers'). Homophone letters are folded (ሠ->ሰ, ሐ/ኀ->ሀ, ዐ->አ, ፀ->ጸ, ሃ->ሀ, ኣ->አ), so one spelling per word suffices. Ethiopic numerals (፲፬) are handled as digits elsewhere.",
+  "normalize": {
+   "ethiopic_fold": true
+  },
+  "prefix": "(?:በ|ለ|ከ|የ|እንደ|ስለ|ወደ|እስከ)?",
+  "suffix": "[\\u1200-\\u137F]{0,2}",
+  "sets": {
+   "zero": {
+    "0": [
+     "ዜሮ"
+    ]
+   },
+   "units": {
+    "1": [
+     "አንድ"
+    ],
+    "2": [
+     "ሁለት",
+     "ሁለቱ"
+    ],
+    "3": [
+     "ሶስት",
+     "ሶስቱ"
+    ],
+    "4": [
+     "አራት",
+     "አራቱ"
+    ],
+    "5": [
+     "አምስት",
+     "አምስቱ"
+    ],
+    "6": [
+     "ስድስት",
+     "ስድስቱ"
+    ],
+    "7": [
+     "ሰባት",
+     "ሰባቱ"
+    ],
+    "8": [
+     "ስምንት",
+     "ስምንቱ"
+    ],
+    "9": [
+     "ዘጠኝ",
+     "ዘጠኙ"
+    ]
+   },
+   "ordinals": {
+    "1": [
+     "አንደኛ"
+    ],
+    "2": [
+     "ሁለተኛ"
+    ],
+    "3": [
+     "ሶስተኛ"
+    ],
+    "4": [
+     "አራተኛ"
+    ],
+    "5": [
+     "አምስተኛ"
+    ],
+    "6": [
+     "ስድስተኛ"
+    ],
+    "7": [
+     "ሰባተኛ"
+    ],
+    "8": [
+     "ስምንተኛ"
+    ],
+    "9": [
+     "ዘጠነኛ"
+    ],
+    "10": [
+     "አስረኛ"
+    ]
+   },
+   "tens": {
+    "10": [
+     "አስር"
+    ],
+    "20": [
+     "ሀያ"
+    ],
+    "30": [
+     "ሰላሳ"
+    ],
+    "40": [
+     "አርባ"
+    ],
+    "50": [
+     "ሀምሳ"
+    ],
+    "60": [
+     "ስልሳ",
+     "ስድሳ"
+    ],
+    "70": [
+     "ሰባ"
+    ],
+    "80": [
+     "ሰማንያ",
+     "ሰማኒያ"
+    ],
+    "90": [
+     "ዘጠና"
+    ]
+   },
+   "hundreds": {
+    "100": [
+     "መቶ",
+     "አንድ መቶ"
+    ]
+   },
+   "thousands": {
+    "1000": [
+     "ሺ",
+     "ሺህ",
+     "አንድ ሺ",
+     "አንድ ሺህ"
+    ]
+   }
+  },
+  "rules": [
+   {
+    "op": "add",
+    "template": "አስራ {b}",
+    "a": 10,
+    "b": "units",
+    "store": "sub100"
+   },
+   {
+    "op": "add",
+    "template": "{a} {b}",
+    "a": "tens",
+    "a_values": [
+     20,
+     30,
+     40,
+     50,
+     60,
+     70,
+     80,
+     90
+    ],
+    "b": "units",
+    "store": "sub100"
+   },
+   {
+    "op": "mul",
+    "template": "{b} መቶ",
+    "a": 100,
+    "b": "units",
+    "b_values": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "store": "hundreds"
+   },
+   {
+    "op": "mul",
+    "template": "{b} ሺ",
+    "a": 1000,
+    "b": "units",
+    "b_values": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "store": "thousands"
+   },
+   {
+    "op": "mul",
+    "template": "{b} ሺህ",
+    "a": 1000,
+    "b": "units",
+    "b_values": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "store": "thousands"
+   },
+   {
+    "op": "add",
+    "template": "ሁለት ሺ {b}",
+    "a": 2000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "b_max": 30,
+    "store": "years"
+   },
+   {
+    "op": "add",
+    "template": "ሁለት ሺህ {b}",
+    "a": 2000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "b_max": 30,
+    "store": "years"
+   }
+  ],
+  "weak": [
+   "አንድ"
+  ],
+  "markers": [
+   "ሚሊዮን",
+   "ቢሊዮን"
+  ],
+  "exclude": [
+   {
+    "form": "መቶ",
+    "prefix": [
+     "በ",
+     "ከ"
+    ]
+   }
+  ]
+ },
+ "ha": {
+  "source": "Standard Hausa numerals (e.g. Newman, The Hausa Language, 2000, ch. 'Numerals'; Jaggar, Hausa, 2001). Hooked letters and apostrophes are folded (ɗ->d, ƙ->k, ɓ->b, ƴ->y; ' removed), so 'arba'in'/'arbain' and 'ɗari'/'dari' match. Includes subtractive 'X babu ɗaya/biyu' (e.g. ashirin babu biyu = 18).",
+  "normalize": {
+   "fold": {
+    "ɗ": "d",
+    "ƙ": "k",
+    "ɓ": "b",
+    "ƴ": "y"
+   },
+   "remove": [
+    "'",
+    "’",
+    "ʼ",
+    "‘",
+    "`"
+   ]
+  },
+  "prefix": "",
+  "suffix": "",
+  "sets": {
+   "zero": {
+    "0": [
+     "sifili"
+    ]
+   },
+   "units": {
+    "1": [
+     "ɗaya"
+    ],
+    "2": [
+     "biyu"
+    ],
+    "3": [
+     "uku"
+    ],
+    "4": [
+     "huɗu"
+    ],
+    "5": [
+     "biyar"
+    ],
+    "6": [
+     "shida"
+    ],
+    "7": [
+     "bakwai"
+    ],
+    "8": [
+     "takwas"
+    ],
+    "9": [
+     "tara"
+    ]
+   },
+   "tens": {
+    "10": [
+     "goma"
+    ],
+    "20": [
+     "ashirin"
+    ],
+    "30": [
+     "talatin"
+    ],
+    "40": [
+     "arba'in"
+    ],
+    "50": [
+     "hamsin"
+    ],
+    "60": [
+     "sittin",
+     "sitin"
+    ],
+    "70": [
+     "saba'in"
+    ],
+    "80": [
+     "tamanin"
+    ],
+    "90": [
+     "casa'in",
+     "tis'in"
+    ]
+   },
+   "hundreds": {
+    "100": [
+     "ɗari",
+     "ɗari ɗaya"
+    ]
+   },
+   "thousands": {
+    "1000": [
+     "dubu",
+     "dubu ɗaya"
+    ]
+   }
+  },
+  "rules": [
+   {
+    "op": "add",
+    "template": "goma sha {b}",
+    "a": 10,
+    "b": "units",
+    "store": "sub100"
+   },
+   {
+    "op": "add",
+    "template": "sha {b}",
+    "a": 10,
+    "b": "units",
+    "b_values": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "store": "sub100"
+   },
+   {
+    "op": "add",
+    "template": "{a} da {b}",
+    "a": "tens",
+    "a_values": [
+     20,
+     30,
+     40,
+     50,
+     60,
+     70,
+     80,
+     90
+    ],
+    "b": "units",
+    "store": "sub100"
+   },
+   {
+    "op": "sub",
+    "template": "{a} babu {b}",
+    "a": [
+     "tens",
+     "hundreds"
+    ],
+    "a_values": [
+     20,
+     30,
+     40,
+     50,
+     60,
+     70,
+     80,
+     90,
+     100
+    ],
+    "b": "units",
+    "b_values": [
+     1,
+     2
+    ],
+    "store": "sub100"
+   },
+   {
+    "op": "mul",
+    "template": "ɗari {b}",
+    "a": 100,
+    "b": "units",
+    "b_values": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "store": "hundreds"
+   },
+   {
+    "op": "mul",
+    "template": "dubu {b}",
+    "a": 1000,
+    "b": [
+     "units",
+     "tens"
+    ],
+    "b_values": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     20,
+     30,
+     40,
+     50,
+     60,
+     70,
+     80,
+     90
+    ],
+    "store": "thousands"
+   },
+   {
+    "op": "add",
+    "template": "dubu biyu da {b}",
+    "a": 2000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "b_max": 30,
+    "store": "years"
+   }
+  ],
+  "weak": [
+   "ɗaya"
+  ],
+  "markers": [
+   "miliyan",
+   "biliyan"
+  ],
+  "exclude": [
+   {
+    "form": "ɗari",
+    "prev_word": [
+     "cikin"
+    ]
+   }
+  ]
+ },
+ "sw": {
+  "source": "Standard Swahili numerals (e.g. Ashton, Swahili Grammar, 1944; Wiktionary 'Swahili numbers'). Numbers 1-5 and 8 agree with the noun class; the common class prefixes (wa-, mi-, ma-, vi-, m-) are listed as forms.",
+  "normalize": {},
+  "prefix": "",
+  "suffix": "",
+  "sets": {
+   "zero": {
+    "0": [
+     "sifuri"
+    ]
+   },
+   "units": {
+    "1": [
+     "moja",
+     "mmoja"
+    ],
+    "2": [
+     "mbili",
+     "wawili",
+     "miwili",
+     "mawili",
+     "viwili"
+    ],
+    "3": [
+     "tatu",
+     "watatu",
+     "mitatu",
+     "matatu",
+     "vitatu"
+    ],
+    "4": [
+     "nne",
+     "wanne",
+     "minne",
+     "manne",
+     "vinne"
+    ],
+    "5": [
+     "tano",
+     "watano",
+     "mitano",
+     "matano",
+     "vitano"
+    ],
+    "6": [
+     "sita"
+    ],
+    "7": [
+     "saba"
+    ],
+    "8": [
+     "nane",
+     "wanane",
+     "minane",
+     "manane",
+     "vinane"
+    ],
+    "9": [
+     "tisa"
+    ]
+   },
+   "tens": {
+    "10": [
+     "kumi"
+    ],
+    "20": [
+     "ishirini"
+    ],
+    "30": [
+     "thelathini"
+    ],
+    "40": [
+     "arobaini"
+    ],
+    "50": [
+     "hamsini"
+    ],
+    "60": [
+     "sitini"
+    ],
+    "70": [
+     "sabini"
+    ],
+    "80": [
+     "themanini"
+    ],
+    "90": [
+     "tisini"
+    ]
+   },
+   "hundreds": {
+    "100": [
+     "mia",
+     "mia moja"
+    ]
+   },
+   "thousands": {
+    "1000": [
+     "elfu",
+     "elfu moja"
+    ]
+   }
+  },
+  "rules": [
+   {
+    "op": "add",
+    "template": "{a} na {b}",
+    "a": "tens",
+    "b": "units",
+    "store": "sub100"
+   },
+   {
+    "op": "mul",
+    "template": "mia {b}",
+    "a": 100,
+    "b": "units",
+    "b_values": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "store": "hundreds"
+   },
+   {
+    "op": "mul",
+    "template": "elfu {b}",
+    "a": 1000,
+    "b": [
+     "units",
+     "tens"
+    ],
+    "b_values": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     20,
+     30,
+     40,
+     50,
+     60,
+     70,
+     80,
+     90
+    ],
+    "store": "thousands"
+   },
+   {
+    "op": "add",
+    "template": "elfu mbili na {b}",
+    "a": 2000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "b_max": 30,
+    "store": "years"
+   }
+  ],
+  "weak": [
+   "moja",
+   "mmoja"
+  ],
+  "markers": [
+   "milioni",
+   "bilioni",
+   "laki"
+  ],
+  "exclude": []
+ },
+ "yo": {
+  "source": "Standard Yoruba numerals (vigesimal, with additive -lé- and subtractive -dín- forms, e.g. méjìdínlọ́gọ́rin = 80-2 = 78; Abraham, Dictionary of Modern Yoruba, 1958; Ekundayo 1977, 'Vigesimal numeral derivational morphology: Yoruba grammatical competence epitomized'). Tone marks (grave/acute/macron) and hyphens are removed before matching (under-dots are kept); this makes some words ambiguous (ogún 20 / ogun war, ìgbà time / igba 200, àrùn disease / àrún 5), which are listed as weak.",
+  "normalize": {
+   "strip_marks": [
+    "0300",
+    "0301",
+    "0304"
+   ],
+   "remove": [
+    "-"
+   ]
+  },
+  "prefix": "",
+  "suffix": "",
+  "sets": {
+   "zero": {
+    "0": [
+     "òdo"
+    ]
+   },
+   "units": {
+    "1": [
+     "ọ̀kan",
+     "ení"
+    ],
+    "2": [
+     "méjì"
+    ],
+    "3": [
+     "mẹ́ta"
+    ],
+    "4": [
+     "mẹ́rin"
+    ],
+    "5": [
+     "márùn",
+     "márùn-ún"
+    ],
+    "6": [
+     "mẹ́fà"
+    ],
+    "7": [
+     "méje"
+    ],
+    "8": [
+     "mẹ́jọ"
+    ],
+    "9": [
+     "mẹ́sàn",
+     "mẹ́sàn-án"
+    ],
+    "10": [
+     "mẹ́wàá",
+     "mẹ́wà"
+    ]
+   },
+   "unit_c": {
+    "1": [
+     "mọ́kàn",
+     "ọ̀kàn"
+    ],
+    "2": [
+     "méjì",
+     "èjì"
+    ],
+    "3": [
+     "mẹ́tà",
+     "ẹ̀tà"
+    ],
+    "4": [
+     "mẹ́rìn",
+     "ẹ̀rìn"
+    ],
+    "5": [
+     "márùn",
+     "márùn-ún",
+     "àrùn"
+    ]
+   },
+   "bases_loc": {
+    "20": [
+     "lógún"
+    ],
+    "30": [
+     "lọ́gbọ̀n"
+    ],
+    "40": [
+     "lógójì"
+    ],
+    "50": [
+     "láàádọ́ta"
+    ],
+    "60": [
+     "lọ́gọ́ta"
+    ],
+    "70": [
+     "láàádọ́rin"
+    ],
+    "80": [
+     "lọ́gọ́rin"
+    ],
+    "90": [
+     "láàádọ́rùn"
+    ],
+    "100": [
+     "lọ́gọ́rùn",
+     "lọ́gọ́ọ̀rún"
+    ]
+   },
+   "tens": {
+    "20": [
+     "ogún"
+    ],
+    "30": [
+     "ọgbọ̀n"
+    ],
+    "40": [
+     "ogójì"
+    ],
+    "50": [
+     "àádọ́ta"
+    ],
+    "60": [
+     "ọgọ́ta"
+    ],
+    "70": [
+     "àádọ́rin"
+    ],
+    "80": [
+     "ọgọ́rin"
+    ],
+    "90": [
+     "àádọ́rùn"
+    ],
+    "100": [
+     "ọgọ́rùn",
+     "ọgọ́rùn-ún",
+     "ọgọ́ọ̀rún"
+    ]
+   },
+   "teens": {
+    "15": [
+     "ẹ̀ẹ́dógún"
+    ]
+   },
+   "hundreds": {
+    "300": [
+     "ọ̀ọ́dúnrún"
+    ],
+    "400": [
+     "irinwó"
+    ],
+    "500": [
+     "ẹ̀ẹ́dẹ́gbẹ̀ta"
+    ],
+    "600": [
+     "ẹgbẹ̀ta"
+    ],
+    "700": [
+     "ẹ̀ẹ́dẹ́gbẹ̀rin"
+    ],
+    "800": [
+     "ẹgbẹ̀rin"
+    ],
+    "900": [
+     "ẹ̀ẹ́dẹ́gbẹ̀rún"
+    ]
+   },
+   "thousands": {
+    "1000": [
+     "ẹgbẹ̀rún"
+    ],
+    "2000": [
+     "ẹgbàá"
+    ],
+    "20000": [
+     "ọ̀kẹ́"
+    ]
+   }
+  },
+  "rules": [
+   {
+    "op": "add",
+    "template": "{b}lá",
+    "a": 10,
+    "b": "unit_c",
+    "b_values": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "store": "sub100"
+   },
+   {
+    "op": "sub",
+    "template": "{b}dín{a}",
+    "a": "bases_loc",
+    "b": "unit_c",
+    "store": "sub100"
+   },
+   {
+    "op": "add",
+    "template": "{b}lé{a}",
+    "a": "bases_loc",
+    "b": "unit_c",
+    "b_values": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "store": "sub100"
+   },
+   {
+    "op": "mul",
+    "template": "ẹgbẹ̀rún {b}",
+    "a": 1000,
+    "b": "units",
+    "b_values": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10
+    ],
+    "store": "thousands"
+   },
+   {
+    "op": "add",
+    "template": "ẹgbàá ó lé {b}",
+    "a": 2000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "b_max": 30,
+    "store": "years"
+   },
+   {
+    "op": "add",
+    "template": "ẹgbẹ̀rún méjì ó lé {b}",
+    "a": 2000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "b_max": 30,
+    "store": "years"
+   },
+   {
+    "op": "add",
+    "template": "ẹgbẹ̀rún méjì àti {b}",
+    "a": 2000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "b_max": 30,
+    "store": "years"
+   }
+  ],
+  "helper_sets": [
+   "unit_c",
+   "bases_loc"
+  ],
+  "weak": [
+   "ọ̀kan",
+   "ení",
+   "ogún",
+   "ọgbọ̀n"
+  ],
+  "markers": [
+   "mílíọ̀nù",
+   "mílíọ́ọ̀nù",
+   "bílíọ̀nù"
+  ],
+  "exclude": [
+   {
+    "form": "ọgọ́rùn",
+    "prev_word": [
+     "nínú"
+    ]
+   },
+   {
+    "form": "ọgọ́ọ̀rún",
+    "prev_word": [
+     "nínú"
+    ]
+   },
+   {
+    "form": "ọgọ́rùn-ún",
+    "prev_word": [
+     "nínú"
+    ]
+   }
+  ],
+  "removed_ambiguous": "Left out on purpose (frequent homographs once tones are stripped): àrún 5 / àrùn disease, igba 200 / ìgbà time, kan 1 / 'a', and the counting forms èjì, ẹ̀ta, ẹ̀rin, ẹ̀fà, èje, ẹ̀jọ, ẹ̀sán, ẹ̀wá (ẹ̀rín laughter, ẹ̀san revenge, ẹ̀wà beans/beauty ...)."
+ },
+ "zu": {
+  "source": "Standard Zulu numerals (e.g. Doke, Textbook of Zulu Grammar, 1927/1992; Poulos & Msimang, A Linguistic Analysis of Zulu, 1998). Numbers 1-5 agree with the noun class, so stems are matched at the END of a word with any prefix (ababili, amabili, ezimbili); tens/hundreds/thousands use the plural nouns amashumi/amakhulu/izinkulungwane + an agreeing unit, and 11-19 'ishumi na-'.",
+  "normalize": {},
+  "prefix": "[a-z]*?",
+  "suffix": "",
+  "sets": {
+   "zero": {
+    "0": [
+     "uziro",
+     "iqanda"
+    ]
+   },
+   "units": {
+    "1": [
+     "munye",
+     "linye",
+     "sinye",
+     "lunye",
+     "bunye"
+    ],
+    "2": [
+     "mbili",
+     "bili"
+    ],
+    "3": [
+     "ntathu",
+     "thathu"
+    ],
+    "4": [
+     "abane",
+     "amane",
+     "ezine",
+     "zine",
+     "kane",
+     "nane"
+    ],
+    "5": [
+     "nhlanu",
+     "hlanu"
+    ],
+    "6": [
+     "sithupha"
+    ],
+    "7": [
+     "sikhombisa"
+    ],
+    "8": [
+     "shiyagalombili"
+    ],
+    "9": [
+     "shiyagalolunye"
+    ],
+    "10": [
+     "shumi"
+    ]
+   },
+   "u6": {
+    "2": [
+     "amabili"
+    ],
+    "3": [
+     "amathathu"
+    ],
+    "4": [
+     "amane"
+    ],
+    "5": [
+     "amahlanu"
+    ],
+    "6": [
+     "ayisithupha"
+    ],
+    "7": [
+     "ayisikhombisa"
+    ],
+    "8": [
+     "ayisishiyagalombili"
+    ],
+    "9": [
+     "ayisishiyagalolunye"
+    ]
+   },
+   "u10": {
+    "2": [
+     "ezimbili"
+    ],
+    "3": [
+     "ezintathu"
+    ],
+    "4": [
+     "ezine"
+    ],
+    "5": [
+     "ezinhlanu"
+    ],
+    "6": [
+     "eziyisithupha"
+    ],
+    "7": [
+     "eziyisikhombisa"
+    ],
+    "8": [
+     "eziyisishiyagalombili"
+    ],
+    "9": [
+     "eziyisishiyagalolunye"
+    ]
+   },
+   "cu": {
+    "1": [
+     "nanye"
+    ],
+    "2": [
+     "nambili"
+    ],
+    "3": [
+     "nantathu"
+    ],
+    "4": [
+     "nane"
+    ],
+    "5": [
+     "nanhlanu"
+    ],
+    "6": [
+     "nesithupha"
+    ],
+    "7": [
+     "nesikhombisa"
+    ],
+    "8": [
+     "nesishiyagalombili"
+    ],
+    "9": [
+     "nesishiyagalolunye"
+    ]
+   },
+   "hundreds": {
+    "100": [
+     "ikhulu",
+     "yikhulu",
+     "ngekhulu"
+    ]
+   },
+   "thousands": {
+    "1000": [
+     "nkulungwane"
+    ]
+   }
+  },
+  "rules": [
+   {
+    "op": "mul",
+    "template": "mashumi {b}",
+    "a": 10,
+    "b": "u6",
+    "store": "tens"
+   },
+   {
+    "op": "add",
+    "template": "shumi {b}",
+    "a": 10,
+    "b": "cu",
+    "store": "sub100"
+   },
+   {
+    "op": "add",
+    "template": "{a} {b}",
+    "a": "tens",
+    "b": "cu",
+    "store": "sub100"
+   },
+   {
+    "op": "mul",
+    "template": "makhulu {b}",
+    "a": 100,
+    "b": "u6",
+    "store": "hundreds"
+   },
+   {
+    "op": "mul",
+    "template": "zinkulungwane {b}",
+    "a": 1000,
+    "b": "u10",
+    "store": "thousands"
+   }
+  ],
+  "helper_sets": [
+   "u6",
+   "u10",
+   "cu"
+  ],
+  "weak": [
+   "munye",
+   "linye",
+   "sinye",
+   "lunye",
+   "bunye",
+   "zine",
+   "kane",
+   "nane",
+   "iqanda"
+  ],
+  "noprefix": [
+   "ikhulu",
+   "ngekhulu"
+  ],
+  "markers": [
+   "mashumi",
+   "makhulu",
+   "zinkulungwane",
+   "gidi"
+  ],
+  "exclude": [],
+  "removed_ambiguous": "Left out on purpose: nye/kunye (1) = 'and/with/together' (kanye); bare khulu (100) = '-khulu' big / kakhulu very."
+ }
+}
