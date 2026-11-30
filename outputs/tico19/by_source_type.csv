@@ -1,0 +1,81 @@
+lang,group,n,chrfpp,ssa_comet,system
+am,Wikipedia,1155,33.48,0.5145,nllb600_zs
+am,Wikisource,98,25.17,0.5419,nllb600_zs
+am,conversation (CMU),104,32.25,0.5637,nllb600_zs
+am,news (Wikinews),67,30.78,0.5244,nllb600_zs
+am,scientific (PubMed),676,28.17,0.4795,nllb600_zs
+ha,Wikipedia,1155,47.88,0.5066,nllb600_zs
+ha,Wikisource,98,47.67,0.5406,nllb600_zs
+ha,conversation (CMU),104,52.14,0.5589,nllb600_zs
+ha,news (Wikinews),67,49.26,0.5615,nllb600_zs
+ha,scientific (PubMed),676,53.73,0.4693,nllb600_zs
+sw,Wikipedia,1155,56.95,0.6376,nllb600_zs
+sw,Wikisource,98,59.76,0.6394,nllb600_zs
+sw,conversation (CMU),104,55.2,0.6428,nllb600_zs
+sw,news (Wikinews),67,58.06,0.6527,nllb600_zs
+sw,scientific (PubMed),676,53.2,0.6073,nllb600_zs
+zu,Wikipedia,1155,48.55,0.5483,nllb600_zs
+zu,Wikisource,98,52.49,0.57,nllb600_zs
+zu,conversation (CMU),104,52.07,0.5695,nllb600_zs
+zu,news (Wikinews),67,53.19,0.5644,nllb600_zs
+zu,scientific (PubMed),676,51.86,0.5409,nllb600_zs
+am,Wikipedia,1155,35.22,0.5419,nllb600_ft
+am,Wikisource,98,26.86,0.5557,nllb600_ft
+am,conversation (CMU),104,38.88,0.5697,nllb600_ft
+am,news (Wikinews),67,31.3,0.5504,nllb600_ft
+am,scientific (PubMed),676,28.65,0.5021,nllb600_ft
+ha,Wikipedia,1155,48.21,0.5332,nllb600_ft
+ha,Wikisource,98,48.14,0.5361,nllb600_ft
+ha,conversation (CMU),104,51.17,0.5792,nllb600_ft
+ha,news (Wikinews),67,48.89,0.573,nllb600_ft
+ha,scientific (PubMed),676,52.58,0.4871,nllb600_ft
+sw,Wikipedia,1155,59.58,0.639,nllb600_ft
+sw,Wikisource,98,61.74,0.6412,nllb600_ft
+sw,conversation (CMU),104,57.62,0.6798,nllb600_ft
+sw,news (Wikinews),67,58.48,0.6466,nllb600_ft
+sw,scientific (PubMed),676,55.28,0.6081,nllb600_ft
+zu,Wikipedia,1155,50.37,0.5521,nllb600_ft
+zu,Wikisource,98,52.9,0.5651,nllb600_ft
+zu,conversation (CMU),104,57.95,0.5739,nllb600_ft
+zu,news (Wikinews),67,54.64,0.5741,nllb600_ft
+zu,scientific (PubMed),676,54.2,0.5493,nllb600_ft
+am,Wikipedia,1155,36.22,0.5958,zs_2b
+am,Wikisource,98,27.85,0.603,zs_2b
+am,conversation (CMU),104,38.4,0.6271,zs_2b
+am,news (Wikinews),67,31.17,0.6086,zs_2b
+am,scientific (PubMed),676,30.65,0.5636,zs_2b
+ha,Wikipedia,1155,51.45,0.5616,zs_2b
+ha,Wikisource,98,48.55,0.5779,zs_2b
+ha,conversation (CMU),104,57.04,0.6008,zs_2b
+ha,news (Wikinews),67,52.91,0.5999,zs_2b
+ha,scientific (PubMed),676,57.5,0.5215,zs_2b
+sw,Wikipedia,1155,61.14,0.6812,zs_2b
+sw,Wikisource,98,63.88,0.6798,zs_2b
+sw,conversation (CMU),104,58.6,0.6985,zs_2b
+sw,news (Wikinews),67,63.72,0.6983,zs_2b
+sw,scientific (PubMed),676,57.49,0.6503,zs_2b
+zu,Wikipedia,1155,52.15,0.581,zs_2b
+zu,Wikisource,98,55.87,0.6016,zs_2b
+zu,conversation (CMU),104,57.6,0.59,zs_2b
+zu,news (Wikinews),67,56.72,0.5977,zs_2b
+zu,scientific (PubMed),676,56.86,0.5795,zs_2b
+am,Wikipedia,1155,35.38,0.5673,m1_mix
+am,Wikisource,98,28.23,0.5919,m1_mix
+am,conversation (CMU),104,39.9,0.6188,m1_mix
+am,news (Wikinews),67,31.22,0.5784,m1_mix
+am,scientific (PubMed),676,29.15,0.5207,m1_mix
+ha,Wikipedia,1155,49.35,0.56,m1_mix
+ha,Wikisource,98,48.57,0.5697,m1_mix
+ha,conversation (CMU),104,48.74,0.5929,m1_mix
+ha,news (Wikinews),67,49.89,0.599,m1_mix
+ha,scientific (PubMed),676,54.22,0.5193,m1_mix
+sw,Wikipedia,1155,61.17,0.6615,m1_mix
+sw,Wikisource,98,63.3,0.6626,m1_mix
+sw,conversation (CMU),104,55.18,0.6889,m1_mix
+sw,news (Wikinews),67,61.26,0.6696,m1_mix
+sw,scientific (PubMed),676,56.36,0.6238,m1_mix
+zu,Wikipedia,1155,51.86,0.5643,m1_mix
+zu,Wikisource,98,55.88,0.5929,m1_mix
+zu,conversation (CMU),104,61.18,0.5916,m1_mix
+zu,news (Wikinews),67,55.01,0.5797,m1_mix
+zu,scientific (PubMed),676,55.61,0.5619,m1_mix
