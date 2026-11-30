@@ -405,6 +405,31 @@ def extra_pairs_and_positions(units, langs):
   return pairs, pos
 
 
+def m2_report_sets(outputs_dir="outputs", m2_outputs=None):
+  """
+  Inputs for evaluate.m2_report: AFRIDOC-MT test (sentences; groups = its 61 documents), TICO-19 test
+  (groups = 19 documents) and FLORES-200 devtest (groups = articles), with the existing system outputs
+  (<outputs_dir>/, /tico19/, /flores200/). m2_outputs = {dataset: {"m2_on_bare": path, "m2_on_ft": path}}
+  adds M2 once it exists. comet_dataset = the key the existing COMET caches were built with.
+  """
+  import os
+  import evaluate as ev
+  afr_units, afr_docs = ev.load_eval_splits("sent")
+  tico, _ = load_tico19()
+  flores, _ = load_flores()
+  base = ["zs_2b", "m1_mix", "nllb600_zs", "nllb600_ft"]
+  paths = lambda sub: {s: os.path.join(outputs_dir, sub, f"{s}_sent.jsonl") for s in base}
+  sets = {"afridoc": {"units": afr_units, "langs": list(ev.LANGS), "comet_dataset": None, "outputs": paths(""),
+                      "groups": ev.map_rows_to_docs(afr_units["en"], afr_docs["en"])},
+          "tico19": {"units": tico, "langs": ["am", "ha", "sw", "zu"], "comet_dataset": "tico19", "outputs": paths("tico19"),
+                     "groups": list(tico["doc"])},
+          "flores200": {"units": flores, "langs": list(ev.LANGS), "comet_dataset": "flores200", "outputs": paths("flores200"),
+                        "groups": list(flores["doc"])}}
+  for ds, d in (m2_outputs or {}).items():
+    sets[ds]["outputs"].update(d)
+  return sets
+
+
 def extra_row_ids(units, langs):
   """{lang: row_ids with a non-empty source and reference} -> generate only these."""
   return {l: [i for i, (s, t) in enumerate(zip(units["en"], units[l])) if s and t] for l in langs}

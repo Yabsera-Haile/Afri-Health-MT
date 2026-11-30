@@ -1160,6 +1160,9 @@ def paired_bootstrap_langs(outputs_a, outputs_b, units_ds, docs_ds, langs=LANGS,
     """
     import numpy as np
 
+    if metric not in ("chrf", "bleu"):
+        raise ValueError(f"paired_bootstrap_langs scores realigned documents with chrf or bleu, not {metric!r} "
+                         "(corpus chrF++ over sentences: sentence_bootstrap_langs)")
     if doc_of is None:
         doc_of = map_rows_to_docs(units_ds["en"], docs_ds["en"])
     m = sacrebleu.metrics.CHRF() if metric == "chrf" else sacrebleu.metrics.BLEU()
@@ -1967,6 +1970,147 @@ def draft_report(records, langs=LANGS):
                 row[f"{c}_ref_%"] = pct(x.ref_failed.map(lambda f: c in f))
             rows.append(row)
     return pd.DataFrame(rows)
+
+
+# ----------------------------------------------------------------------------- M2 evaluation report
+M2_REPORT_SYSTEMS = ["zs_2b", "m1_mix", "nllb600_zs", "nllb600_ft", "m2_on_bare", "m2_on_ft", "m2_gated"]
+M2_DRAFT_OF = {"m2_on_bare": "nllb600_zs", "m2_on_ft": "nllb600_ft", "m2_gated": "nllb600_ft"}
+M2_PAIRS = ([(m, b) for m in M2_DRAFT_OF for b in ("zs_2b", "m1_mix")] + [(m, d) for m, d in M2_DRAFT_OF.items()])
+CONTEXT_PAIRS = [("m1_mix", "zs_2b"), ("nllb600_ft", "zs_2b"), ("nllb600_ft", "nllb600_zs")]
+REPORT_L4 = ("am", "ha", "sw", "zu")       # languages every test set has (TICO-19 has no Yoruba)
+
+
+def _md_table(df, floatfmt="{:.2f}"):
+    cols = list(df.columns)
+    fmt = lambda v: "" if v is None or (isinstance(v, float) and v != v) else (floatfmt.format(v) if isinstance(v, float) else str(v))
+    lines = ["| " + " | ".join(map(str, cols)) + " |", "|" + "---|" * len(cols)]
+    lines += ["| " + " | ".join(fmt(v) for v in row) + " |" for row in df.itertuples(index=False)]
+    return "\n".join(lines)
+
+
+def m2_report(sets, out_dir, comet=False, comet_cache=None, n=1000, seed=42, gate_checks=DRAFT_CHECKS):
+    """
+    One call -> the M2 evaluation tables for every test set in `sets` (pdata.m2_report_sets()):
+      m2_report_scores.csv  - per dataset x system x language (+ avg, avg4 = am/ha/sw/zu): chrF++, SSA-COMET,
+                              degenerate_%, hit_limit_%, the S1 number forms of source quantities, status (ok/MISSING)
+      m2_report_deltas.csv  - M2 vs zero-shot, vs M1, vs its own draft (+ context pairs), chrF++ and SSA-COMET,
+                              two-sided paired bootstrap resampling documents/articles, Holm over languages;
+                              avg4 rows from a separate run over am/ha/sw/zu
+      m2_report_edits.csv   - S4 edit metrics of each M2 system against its draft, and the gate's fallback share
+      m2_report.md          - summary; TICO-19 chrF++ (avg4) is the headline general-health number.
+    Systems whose outputs do not exist are reported as MISSING. comet=True scores SSA-COMET (reference;
+    needs the COMET env / GPU; comet_cache(dataset, system) -> cache path reuses earlier scores); with
+    comet=False the COMET columns stay empty. The M2 gate = gate_select(m2_on_ft, its NLLB-ft draft).
+    """
+    import pandas as pd
+    os.makedirs(out_dir, exist_ok=True)
+    scores, deltas, edits = [], [], []
+    m = sacrebleu.metrics.CHRF(word_order=2)
+    for ds, S in sets.items():
+        units, langs, groups = S["units"], list(S["langs"]), list(S["groups"])
+        U = units.to_list() if hasattr(units, "to_list") else list(units)
+        outs = {s: load_outputs(p) for s, p in S["outputs"].items() if p and os.path.exists(p)}
+        gate_share = {}
+        if "m2_on_ft" in outs and "nllb600_ft" in outs:
+            outs["m2_gated"], dec = gate_select(outs["m2_on_ft"], outs["nllb600_ft"], units, checks=gate_checks)
+            gate_share = (dec.assign(fb=dec.gate == "fallback").groupby("lang").fb.mean() * 100).round(2).to_dict()
+            gate_share["all"] = round(100 * float((dec.gate == "fallback").mean()), 2)
+        seg = {}
+        if comet:
+            for s, o in outs.items():
+                res = comet_for_system(o, units, langs=langs, models={"ssa_comet": SSA_COMET_REF},
+                                       cache_path=comet_cache(ds, s) if comet_cache else None, dataset=S.get("comet_dataset"))
+                seg[s] = {l: res[l]["ssa_comet"]["segments"] for l in res}
+        nums = numbers_by_form_table({s: o for s, o in outs.items()}, units, langs, dataset=ds, reference=False) if outs else None
+        for s in M2_REPORT_SYSTEMS:
+            if s not in outs:
+                scores += [{"dataset": ds, "system": s, "lang": l, "status": "MISSING"} for l in langs + ["avg", "avg4"]]
+                continue
+            per = []
+            for l in langs:
+                o = sorted([x for x in outs[s] if _target(x) == l], key=lambda x: x["row_id"])
+                r = {"dataset": ds, "system": s, "lang": l, "status": "ok", "n": len(o),
+                     "chrfpp": round(m.corpus_score([norm(x["hypothesis"]) for x in o], [[norm(U[x["row_id"]][l]) for x in o]]).score, 2),
+                     "ssa_comet": round(sum(seg[s][l]) / len(seg[s][l]), 4) if s in seg else None,
+                     "degenerate_%": round(100 * sum(is_degenerate(x["hypothesis"]) for x in o) / max(len(o), 1), 2),
+                     "hit_limit_%": round(100 * sum(bool(x.get("hit_limit")) for x in o) / max(len(o), 1), 2)}
+                if nums is not None:
+                    nr = nums[(nums.system == s) & (nums.lang == l)].iloc[0]
+                    r |= {f"qty_{k}_%": nr[f"{k}_%"] for k in NUMBER_FORM_LABELS}
+                if s == "m2_gated":
+                    r["gate_fallback_%"] = gate_share.get(l)
+                per.append(r)
+            df = pd.DataFrame(per)
+            num = [c for c in df.columns if c not in ("dataset", "system", "lang", "status", "n")]
+            for name, sub in (("avg", df), ("avg4", df[df.lang.isin(REPORT_L4)])):
+                if len(sub):
+                    per.append({"dataset": ds, "system": s, "lang": name, "status": "ok", "n": int(sub.n.sum())}
+                               | {c: (round(sub[c].mean(), 4 if c == "ssa_comet" else 2) if sub[c].notna().any() else None) for c in num})
+            if s == "m2_gated":
+                per[-2]["gate_fallback_%"] = gate_share.get("all")
+            scores += per
+        # significance: two-sided, resampling documents/articles, Holm over languages; avg4 = separate run
+        for pairs, kind in ((M2_PAIRS, "M2"), (CONTEXT_PAIRS, "context")):
+            for a, b in pairs:
+                if a not in outs or b not in outs:
+                    deltas += [{"dataset": ds, "kind": kind, "A": a, "B": b, "metric": mt, "lang": "all", "status": "MISSING"}
+                               for mt in ("chrfpp", "ssa_comet")]
+                    continue
+                for mt in ("chrfpp", "ssa_comet"):
+                    if mt == "ssa_comet" and not (a in seg and b in seg):
+                        deltas.append({"dataset": ds, "kind": kind, "A": a, "B": b, "metric": mt, "lang": "all",
+                                       "status": "not computed (comet=False)"})
+                        continue
+                    if mt == "chrfpp":
+                        syst = {a: outs[a], b: outs[b]}
+                    else:
+                        syst = {x: [{"lang": l, "row_id": o["row_id"], "ssa_comet": v} for l in seg[x]
+                                    for o, v in zip(sorted([o for o in outs[x] if _target(o) == l], key=lambda o: o["row_id"]), seg[x][l])]
+                                for x in (a, b)}
+                    for lang_set, tag in ((langs, None), ([l for l in langs if l in REPORT_L4], "avg4")):
+                        t = significance_table(syst, [(a, b)], units, None, langs=tuple(lang_set), n=n, seed=seed,
+                                               metric=mt, groups=groups)
+                        if tag:
+                            t = t[t.lang == "avg"].assign(lang="avg4")
+                        t.columns = [c.replace(f"_{mt}", "_score") if c in (f"A_{mt}", f"B_{mt}") else c for c in t.columns]
+                        deltas += t.assign(dataset=ds, kind=kind, metric=mt, status="ok").to_dict("records")
+        for s, d in M2_DRAFT_OF.items():
+            if s in outs and d in outs:
+                e = edit_metrics(outs[d], outs[s], langs=langs, dataset=ds).assign(system=s, draft=d, status="ok")
+                e["gate_fallback_%"] = e.lang.map(gate_share) if s == "m2_gated" else None
+                edits += e.to_dict("records")
+            else:
+                edits.append({"dataset": ds, "system": s, "draft": d, "lang": "all", "status": "MISSING"})
+    scores, deltas, edits = pd.DataFrame(scores), pd.DataFrame(deltas), pd.DataFrame(edits)
+    scores.to_csv(os.path.join(out_dir, "m2_report_scores.csv"), index=False)
+    deltas.to_csv(os.path.join(out_dir, "m2_report_deltas.csv"), index=False)
+    edits.to_csv(os.path.join(out_dir, "m2_report_edits.csv"), index=False)
+
+    # markdown summary
+    md = ["# M2 evaluation report", "",
+          "Two-sided paired bootstrap (resampling documents/articles), Holm over languages; avg4 = am/ha/sw/zu "
+          "(the languages all three test sets share). SSA-COMET reference-based (McGill-NLP/ssa-comet-mtl). "
+          "MISSING = outputs not produced yet.", ""]
+    head = scores[(scores.dataset == "tico19") & (scores.lang == "avg4")][["system", "status", "chrfpp", "ssa_comet"]] \
+        if "tico19" in sets else None
+    if head is not None:
+        md += ["## Headline: TICO-19 test chrF++ (avg4, independent health references)", "", _md_table(head), ""]
+    for ds in sets:
+        sub = scores[(scores.dataset == ds) & scores.lang.isin(["avg4", "avg"])]
+        cols = [c for c in ["system", "lang", "status", "chrfpp", "ssa_comet", "degenerate_%", "qty_digits_%",
+                            "qty_word_checked_%", "qty_absent_%", "gate_fallback_%"] if c in sub.columns]
+        md += [f"## {ds}: scores", "", _md_table(sub[cols]), ""]
+        d = deltas[(deltas.dataset == ds) & (deltas.lang.isin(["avg4", "all"]))]
+        dcols = [c for c in ["kind", "A", "B", "metric", "lang", "status", "delta", "ci95_low", "ci95_high", "p_two_sided"] if c in d.columns]
+        md += [f"## {ds}: deltas (avg4)", "", _md_table(d[dcols], "{:.4f}"), ""]
+    if len(edits):
+        e = edits[edits.lang == "all"]
+        ecols = [c for c in ["dataset", "system", "draft", "status", "unchanged_%", "ter_median", "chrfpp_vs_draft_median",
+                             "large_rewrite_%", "gate_fallback_%"] if c in e.columns]
+        md += ["## Edits against the draft", "", _md_table(e[ecols]), ""]
+    with open(os.path.join(out_dir, "m2_report.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(md))
+    return {"scores": scores, "deltas": deltas, "edits": edits}
 
 
 # ----------------------------------------------------------------------------- COMET worker

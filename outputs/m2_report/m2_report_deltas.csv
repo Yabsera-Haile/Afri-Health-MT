@@ -1,0 +1,124 @@
+dataset,kind,A,B,metric,lang,status,test,resampling,A_score,B_score,delta,ci95_low,ci95_high,p_A_not_better,p_A_not_worse,p_two_sided,p_holm
+afridoc,M2,m2_on_bare,zs_2b,chrfpp,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_on_bare,zs_2b,ssa_comet,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_on_bare,m1_mix,chrfpp,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_on_bare,m1_mix,ssa_comet,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_on_ft,zs_2b,chrfpp,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_on_ft,zs_2b,ssa_comet,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_on_ft,m1_mix,chrfpp,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_on_ft,m1_mix,ssa_comet,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_gated,zs_2b,chrfpp,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_gated,zs_2b,ssa_comet,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_gated,m1_mix,chrfpp,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_gated,m1_mix,ssa_comet,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_on_bare,nllb600_zs,chrfpp,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_on_bare,nllb600_zs,ssa_comet,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_on_ft,nllb600_ft,chrfpp,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_on_ft,nllb600_ft,ssa_comet,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_gated,nllb600_ft,chrfpp,all,MISSING,,,,,,,,,,,
+afridoc,M2,m2_gated,nllb600_ft,ssa_comet,all,MISSING,,,,,,,,,,,
+afridoc,context,m1_mix,zs_2b,chrfpp,am,ok,two-sided,groups (61),47.27,45.05,2.23,1.61,2.88,0.0,1.0,0.0,0.0
+afridoc,context,m1_mix,zs_2b,chrfpp,ha,ok,two-sided,groups (61),52.77,52.66,0.11,-0.43,0.71,0.349,0.651,0.698,0.698
+afridoc,context,m1_mix,zs_2b,chrfpp,sw,ok,two-sided,groups (61),76.67,71.56,5.11,4.58,5.73,0.0,1.0,0.0,0.0
+afridoc,context,m1_mix,zs_2b,chrfpp,yo,ok,two-sided,groups (61),51.59,37.66,13.93,13.01,14.89,0.0,1.0,0.0,0.0
+afridoc,context,m1_mix,zs_2b,chrfpp,zu,ok,two-sided,groups (61),59.4,55.43,3.97,3.49,4.51,0.0,1.0,0.0,0.0
+afridoc,context,m1_mix,zs_2b,chrfpp,avg,ok,two-sided,groups (61),57.54,52.47,5.07,4.77,5.4,0.0,1.0,0.0,
+afridoc,context,m1_mix,zs_2b,chrfpp,avg4,ok,two-sided,groups (61),59.03,56.17,2.85,2.54,3.22,0.0,1.0,0.0,
+afridoc,context,m1_mix,zs_2b,ssa_comet,all,not computed (comet=False),,,,,,,,,,,
+afridoc,context,nllb600_ft,zs_2b,chrfpp,am,ok,two-sided,groups (61),46.07,45.05,1.02,0.33,1.78,0.001,0.999,0.002,0.004
+afridoc,context,nllb600_ft,zs_2b,chrfpp,ha,ok,two-sided,groups (61),51.98,52.66,-0.68,-1.22,-0.08,0.989,0.011,0.022,0.022
+afridoc,context,nllb600_ft,zs_2b,chrfpp,sw,ok,two-sided,groups (61),74.4,71.56,2.84,2.19,3.58,0.0,1.0,0.0,0.0
+afridoc,context,nllb600_ft,zs_2b,chrfpp,yo,ok,two-sided,groups (61),49.55,37.66,11.89,10.66,13.07,0.0,1.0,0.0,0.0
+afridoc,context,nllb600_ft,zs_2b,chrfpp,zu,ok,two-sided,groups (61),57.88,55.43,2.45,1.84,3.12,0.0,1.0,0.0,0.0
+afridoc,context,nllb600_ft,zs_2b,chrfpp,avg,ok,two-sided,groups (61),55.97,52.47,3.5,3.08,3.94,0.0,1.0,0.0,
+afridoc,context,nllb600_ft,zs_2b,chrfpp,avg4,ok,two-sided,groups (61),57.58,56.17,1.41,1.04,1.8,0.0,1.0,0.0,
+afridoc,context,nllb600_ft,zs_2b,ssa_comet,all,not computed (comet=False),,,,,,,,,,,
+afridoc,context,nllb600_ft,nllb600_zs,chrfpp,am,ok,two-sided,groups (61),46.07,38.78,7.28,6.69,8.03,0.0,1.0,0.0,0.0
+afridoc,context,nllb600_ft,nllb600_zs,chrfpp,ha,ok,two-sided,groups (61),51.98,47.35,4.62,3.91,5.42,0.0,1.0,0.0,0.0
+afridoc,context,nllb600_ft,nllb600_zs,chrfpp,sw,ok,two-sided,groups (61),74.4,64.51,9.89,9.23,10.7,0.0,1.0,0.0,0.0
+afridoc,context,nllb600_ft,nllb600_zs,chrfpp,yo,ok,two-sided,groups (61),49.55,32.59,16.97,15.9,18.18,0.0,1.0,0.0,0.0
+afridoc,context,nllb600_ft,nllb600_zs,chrfpp,zu,ok,two-sided,groups (61),57.88,50.69,7.18,6.52,7.91,0.0,1.0,0.0,0.0
+afridoc,context,nllb600_ft,nllb600_zs,chrfpp,avg,ok,two-sided,groups (61),55.97,46.79,9.19,8.72,9.77,0.0,1.0,0.0,
+afridoc,context,nllb600_ft,nllb600_zs,chrfpp,avg4,ok,two-sided,groups (61),57.58,50.33,7.25,6.78,7.77,0.0,1.0,0.0,
+afridoc,context,nllb600_ft,nllb600_zs,ssa_comet,all,not computed (comet=False),,,,,,,,,,,
+tico19,M2,m2_on_bare,zs_2b,chrfpp,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_on_bare,zs_2b,ssa_comet,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_on_bare,m1_mix,chrfpp,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_on_bare,m1_mix,ssa_comet,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_on_ft,zs_2b,chrfpp,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_on_ft,zs_2b,ssa_comet,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_on_ft,m1_mix,chrfpp,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_on_ft,m1_mix,ssa_comet,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_gated,zs_2b,chrfpp,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_gated,zs_2b,ssa_comet,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_gated,m1_mix,chrfpp,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_gated,m1_mix,ssa_comet,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_on_bare,nllb600_zs,chrfpp,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_on_bare,nllb600_zs,ssa_comet,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_on_ft,nllb600_ft,chrfpp,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_on_ft,nllb600_ft,ssa_comet,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_gated,nllb600_ft,chrfpp,all,MISSING,,,,,,,,,,,
+tico19,M2,m2_gated,nllb600_ft,ssa_comet,all,MISSING,,,,,,,,,,,
+tico19,context,m1_mix,zs_2b,chrfpp,am,ok,two-sided,groups (19),33.13,34.08,-0.95,-2.03,-0.04,0.983,0.017,0.034,0.054
+tico19,context,m1_mix,zs_2b,chrfpp,ha,ok,two-sided,groups (19),50.87,53.4,-2.52,-3.14,-1.91,1.0,0.0,0.0,0.0
+tico19,context,m1_mix,zs_2b,chrfpp,sw,ok,two-sided,groups (19),59.62,60.1,-0.48,-0.99,-0.07,0.991,0.009,0.018,0.054
+tico19,context,m1_mix,zs_2b,chrfpp,zu,ok,two-sided,groups (19),53.37,53.94,-0.57,-1.15,-0.08,0.99,0.01,0.02,0.054
+tico19,context,m1_mix,zs_2b,chrfpp,avg,ok,two-sided,groups (19),49.25,50.38,-1.13,-1.57,-0.72,1.0,0.0,0.0,
+tico19,context,m1_mix,zs_2b,chrfpp,avg4,ok,two-sided,groups (19),49.25,50.38,-1.13,-1.57,-0.72,1.0,0.0,0.0,
+tico19,context,m1_mix,zs_2b,ssa_comet,all,not computed (comet=False),,,,,,,,,,,
+tico19,context,nllb600_ft,zs_2b,chrfpp,am,ok,two-sided,groups (19),32.83,34.08,-1.25,-1.99,-0.66,1.0,0.0,0.0,0.0
+tico19,context,nllb600_ft,zs_2b,chrfpp,ha,ok,two-sided,groups (19),49.65,53.4,-3.74,-4.51,-2.99,1.0,0.0,0.0,0.0
+tico19,context,nllb600_ft,zs_2b,chrfpp,sw,ok,two-sided,groups (19),58.21,60.1,-1.88,-2.4,-1.29,1.0,0.0,0.0,0.0
+tico19,context,nllb600_ft,zs_2b,chrfpp,zu,ok,two-sided,groups (19),51.87,53.94,-2.08,-2.66,-1.55,1.0,0.0,0.0,0.0
+tico19,context,nllb600_ft,zs_2b,chrfpp,avg,ok,two-sided,groups (19),48.14,50.38,-2.24,-2.68,-1.79,1.0,0.0,0.0,
+tico19,context,nllb600_ft,zs_2b,chrfpp,avg4,ok,two-sided,groups (19),48.14,50.38,-2.24,-2.68,-1.79,1.0,0.0,0.0,
+tico19,context,nllb600_ft,zs_2b,ssa_comet,all,not computed (comet=False),,,,,,,,,,,
+tico19,context,nllb600_ft,nllb600_zs,chrfpp,am,ok,two-sided,groups (19),32.83,31.46,1.38,0.38,2.21,0.003,0.997,0.006,0.012
+tico19,context,nllb600_ft,nllb600_zs,chrfpp,ha,ok,two-sided,groups (19),49.65,49.82,-0.17,-1.06,0.54,0.657,0.343,0.686,0.686
+tico19,context,nllb600_ft,nllb600_zs,chrfpp,sw,ok,two-sided,groups (19),58.21,55.85,2.37,1.91,2.8,0.0,1.0,0.0,0.0
+tico19,context,nllb600_ft,nllb600_zs,chrfpp,zu,ok,two-sided,groups (19),51.87,49.89,1.98,1.57,2.44,0.0,1.0,0.0,0.0
+tico19,context,nllb600_ft,nllb600_zs,chrfpp,avg,ok,two-sided,groups (19),48.14,46.75,1.39,0.88,1.89,0.0,1.0,0.0,
+tico19,context,nllb600_ft,nllb600_zs,chrfpp,avg4,ok,two-sided,groups (19),48.14,46.75,1.39,0.88,1.89,0.0,1.0,0.0,
+tico19,context,nllb600_ft,nllb600_zs,ssa_comet,all,not computed (comet=False),,,,,,,,,,,
+flores200,M2,m2_on_bare,zs_2b,chrfpp,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_on_bare,zs_2b,ssa_comet,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_on_bare,m1_mix,chrfpp,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_on_bare,m1_mix,ssa_comet,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_on_ft,zs_2b,chrfpp,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_on_ft,zs_2b,ssa_comet,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_on_ft,m1_mix,chrfpp,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_on_ft,m1_mix,ssa_comet,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_gated,zs_2b,chrfpp,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_gated,zs_2b,ssa_comet,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_gated,m1_mix,chrfpp,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_gated,m1_mix,ssa_comet,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_on_bare,nllb600_zs,chrfpp,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_on_bare,nllb600_zs,ssa_comet,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_on_ft,nllb600_ft,chrfpp,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_on_ft,nllb600_ft,ssa_comet,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_gated,nllb600_ft,chrfpp,all,MISSING,,,,,,,,,,,
+flores200,M2,m2_gated,nllb600_ft,ssa_comet,all,MISSING,,,,,,,,,,,
+flores200,context,m1_mix,zs_2b,chrfpp,am,ok,two-sided,groups (281),41.73,38.7,3.03,2.46,3.66,0.0,1.0,0.0,0.0
+flores200,context,m1_mix,zs_2b,chrfpp,ha,ok,two-sided,groups (281),52.2,53.37,-1.17,-1.63,-0.71,1.0,0.0,0.0,0.0
+flores200,context,m1_mix,zs_2b,chrfpp,sw,ok,two-sided,groups (281),63.22,61.83,1.39,0.84,1.92,0.0,1.0,0.0,0.0
+flores200,context,m1_mix,zs_2b,chrfpp,yo,ok,two-sided,groups (281),33.0,30.32,2.67,2.14,3.23,0.0,1.0,0.0,0.0
+flores200,context,m1_mix,zs_2b,chrfpp,zu,ok,two-sided,groups (281),54.35,54.67,-0.32,-0.71,0.07,0.936,0.064,0.128,0.128
+flores200,context,m1_mix,zs_2b,chrfpp,avg,ok,two-sided,groups (281),48.9,47.78,1.12,0.86,1.35,0.0,1.0,0.0,
+flores200,context,m1_mix,zs_2b,chrfpp,avg4,ok,two-sided,groups (281),52.88,52.14,0.73,0.44,1.0,0.0,1.0,0.0,
+flores200,context,m1_mix,zs_2b,ssa_comet,all,not computed (comet=False),,,,,,,,,,,
+flores200,context,nllb600_ft,zs_2b,chrfpp,am,ok,two-sided,groups (281),39.3,38.7,0.6,-0.1,1.2,0.05,0.95,0.1,0.2
+flores200,context,nllb600_ft,zs_2b,chrfpp,ha,ok,two-sided,groups (281),50.29,53.37,-3.08,-3.75,-2.43,1.0,0.0,0.0,0.0
+flores200,context,nllb600_ft,zs_2b,chrfpp,sw,ok,two-sided,groups (281),60.57,61.83,-1.26,-1.89,-0.66,1.0,0.0,0.0,0.0
+flores200,context,nllb600_ft,zs_2b,chrfpp,yo,ok,two-sided,groups (281),30.15,30.32,-0.17,-0.9,0.58,0.659,0.341,0.682,0.682
+flores200,context,nllb600_ft,zs_2b,chrfpp,zu,ok,two-sided,groups (281),52.2,54.67,-2.47,-2.98,-1.93,1.0,0.0,0.0,0.0
+flores200,context,nllb600_ft,zs_2b,chrfpp,avg,ok,two-sided,groups (281),46.5,47.78,-1.28,-1.6,-0.96,1.0,0.0,0.0,
+flores200,context,nllb600_ft,zs_2b,chrfpp,avg4,ok,two-sided,groups (281),50.59,52.14,-1.55,-1.9,-1.2,1.0,0.0,0.0,
+flores200,context,nllb600_ft,zs_2b,ssa_comet,all,not computed (comet=False),,,,,,,,,,,
+flores200,context,nllb600_ft,nllb600_zs,chrfpp,am,ok,two-sided,groups (281),39.3,34.83,4.47,3.67,5.16,0.0,1.0,0.0,0.0
+flores200,context,nllb600_ft,nllb600_zs,chrfpp,ha,ok,two-sided,groups (281),50.29,47.17,3.12,2.25,3.98,0.0,1.0,0.0,0.0
+flores200,context,nllb600_ft,nllb600_zs,chrfpp,sw,ok,two-sided,groups (281),60.57,55.94,4.63,3.9,5.39,0.0,1.0,0.0,0.0
+flores200,context,nllb600_ft,nllb600_zs,chrfpp,yo,ok,two-sided,groups (281),30.15,26.07,4.08,3.39,4.8,0.0,1.0,0.0,0.0
+flores200,context,nllb600_ft,nllb600_zs,chrfpp,zu,ok,two-sided,groups (281),52.2,48.88,3.32,2.79,3.85,0.0,1.0,0.0,0.0
+flores200,context,nllb600_ft,nllb600_zs,chrfpp,avg,ok,two-sided,groups (281),46.5,42.58,3.92,3.52,4.28,0.0,1.0,0.0,
+flores200,context,nllb600_ft,nllb600_zs,chrfpp,avg4,ok,two-sided,groups (281),50.59,46.71,3.88,3.46,4.3,0.0,1.0,0.0,
+flores200,context,nllb600_ft,nllb600_zs,ssa_comet,all,not computed (comet=False),,,,,,,,,,,

@@ -1,0 +1,10 @@
+dataset,system,draft,lang,status
+afridoc,m2_on_bare,nllb600_zs,all,MISSING
+afridoc,m2_on_ft,nllb600_ft,all,MISSING
+afridoc,m2_gated,nllb600_ft,all,MISSING
+tico19,m2_on_bare,nllb600_zs,all,MISSING
+tico19,m2_on_ft,nllb600_ft,all,MISSING
+tico19,m2_gated,nllb600_ft,all,MISSING
+flores200,m2_on_bare,nllb600_zs,all,MISSING
+flores200,m2_on_ft,nllb600_ft,all,MISSING
+flores200,m2_gated,nllb600_ft,all,MISSING
