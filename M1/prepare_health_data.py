@@ -219,4 +219,160 @@ def document_folds(seed=42, revision=AFRIDOC_REVISION, path=None, config="health
   return folds
 
 
+# ----------------------------------------------------------------------------- extra test sets
+# Test sets with other translators/references than AFRIDOC-MT (side track). All pinned.
+EXTRA_TEST_SETS = {
+  "tico19": {
+    "repo": "gmnlp/tico19", "revision": "55d70dc0b1d1d0b2151c5e22815d823fedac3f2f", "split": "test",
+    "langs": ("am", "ha", "sw", "zu"),
+    "license": "translations CC0; English sources CC BY-SA 3.0/2.5, CC BY 4.0 (PubMed) or public (CMU)",
+    "groups": "19 source documents (stringID prefix)",
+    "notes": "COVID-19/health, 2,100 sentences; no Yoruba. Public since 2020 (also on OPUS), so it may be in "
+             "NLLB/TranslatePsy training data (not verifiable); 0 exact English overlap with AFRIDOC-MT health. "
+             "References: am 8 translators, ha 1, sw/zu 32.",
+  },
+  "flores200": {
+    "repo": "facebook/flores", "revision": "71abf77d8b7beb5cfef59898d6b24d92ab7654fc", "split": "devtest",
+    "langs": ("am", "ha", "sw", "yo", "zu"),
+    "license": "CC BY-SA 4.0 (gated on the Hub: accept the terms once)",
+    "groups": "source articles (URL)",
+    "notes": "General domain (Wikinews/Wikijunior/Wikivoyage), 1,012 sentences. FLORES-200 devtest is "
+             "TranslatePsy's main benchmark (its data-mix choices were made on FLORES/BOUQuET/SMOL test "
+             "results) and NLLB's standard test set (NLLB used the dev split during development).",
+  },
+  "openwho": {
+    "repo": "raphaelmerx/openwho", "revision": "26d3188a42668115f5fd99a07db2cc2de709a713", "split": "train",
+    "langs": (), "license": "CC BY-NC 4.0", "groups": "course/section/subsection",
+    "notes": "Dropped: too few sentences for our languages (see openwho_coverage). Claims to be shielded from crawling.",
+  },
+}
+OPENWHO_ISO3 = {"am": "amh", "ha": "hau", "sw": "swa", "yo": "yor", "zu": "zul"}
+TICO_SOURCE_TYPES = {"CMU": "conversation (CMU)", "PubMed": "scientific (PubMed)", "Wikinews": "news (Wikinews)",
+                     "Wikipedia_handpicked": "Wikipedia", "wiki": "Wikipedia", "Wikisource": "Wikisource"}
+
+
+def _csv_unquote(s):
+  """TICO-19 files mix raw text and CSV-quoted fields (wrapped in double quotes, inner quotes
+  doubled): undo the CSV quoting only when the field is a valid quoted CSV field."""
+  s = " ".join(str(s).split())
+  if len(s) >= 2 and s[0] == '"' and s[-1] == '"' and '"' not in s[1:-1].replace('""', ""):
+    s = s[1:-1].replace('""', '"').strip()
+  return s
+
+
+def load_tico19(langs=None, split=None, revision=None):
+  """
+  TICO-19 test as ONE dataset shaped like the AFRIDOC test units: row_id, en, <lang>..., plus
+  doc (source document = stringID prefix), source_type, string_id, url, license.
+  The column NAMES differ between TICO files, so columns are read by position. The English
+  source is repeated in every language file and differs only by CSV quoting; after unquoting,
+  the first language's English is used for all (rows where another file still differs are
+  returned in info["english_differs"] and should be listed in the paper).
+  Cleaning: clean_row (as for AFRIDOC), no filtering. Returns (dataset, info).
+  """
+  import csv
+  import pandas as pd
+  from datasets import Dataset
+  from huggingface_hub import hf_hub_download
+  meta = EXTRA_TEST_SETS["tico19"]
+  langs, split, revision = list(langs or meta["langs"]), split or meta["split"], revision or meta["revision"]
+  cols = ["src_lang", "tgt_lang", "en", "tgt", "string_id", "url", "license", "translator"]
+  frames = {}
+  for lang in langs:
+    p = hf_hub_download(meta["repo"], f"{split}/{split}.en-{lang}.tsv", repo_type="dataset", revision=revision)
+    df = pd.read_csv(p, sep="\t", quoting=csv.QUOTE_NONE, dtype=str, keep_default_na=False)
+    assert df.shape[1] == len(cols), f"{lang}: unexpected TICO-19 columns {list(df.columns)}"
+    df.columns = cols
+    frames[lang] = df
+  base = frames[langs[0]]
+  for lang, df in frames.items():
+    assert (df.string_id.values == base.string_id.values).all(), f"{lang}: rows not aligned with {langs[0]}"
+  en = {lang: [_csv_unquote(x) for x in df.en] for lang, df in frames.items()}
+  differs = [{"row_id": i, "string_id": base.string_id[i], **{l: en[l][i] for l in langs}}
+             for i in range(len(base)) if len({en[l][i] for l in langs}) > 1]
+  doc = base.string_id.str.rsplit(":", n=1).str[0]
+  data = {"row_id": list(range(len(base))), "en": en[langs[0]], "doc": list(doc),
+          "source_type": [TICO_SOURCE_TYPES.get(d.rsplit("_", 1)[0], d) for d in doc],
+          "string_id": list(base.string_id), "url": list(base.url), "license": list(base.license)}
+  for lang, df in frames.items():
+    data[lang] = [_csv_unquote(x) for x in df.tgt]
+  ds = Dataset.from_dict(data).map(clean_row, fn_kwargs={"languages": ["en", *langs]})
+  info = {"set": "tico19", "split": split, "revision": revision, "n": len(ds), "langs": langs,
+          "groups": len(set(doc)), "english_differs": differs,
+          "translators": {l: int(frames[l].translator.nunique()) for l in langs},
+          "empty_targets": {l: sum(not t for t in ds[l]) for l in langs}}
+  print(f"[tico19] {len(ds)} rows, {info['groups']} documents, English differs across files in "
+        f"{len(differs)} rows, empty targets {info['empty_targets']}")
+  return ds, info
+
+
+def load_flores(langs=None, split=None, revision=None):
+  """
+  FLORES-200 (facebook/flores, original release) as ONE dataset shaped like the AFRIDOC test units:
+  row_id, en, <lang>..., plus doc (source article URL), domain, topic, flores_id.
+  Gated: the Hugging Face account behind HF_TOKEN must have accepted the terms.
+  Cleaning: clean_row, no filtering. Returns (dataset, info).
+  """
+  from datasets import Dataset, load_dataset
+  from evaluate import NLLB_CODES
+  meta = EXTRA_TEST_SETS["flores200"]
+  langs, split, revision = list(langs or meta["langs"]), split or meta["split"], revision or meta["revision"]
+  raw = {l: load_dataset(meta["repo"], NLLB_CODES[l], split=split, revision=revision).to_dict()
+         for l in ["en", *langs]}
+  en = raw["en"]
+  for l in langs:
+    assert raw[l]["id"] == en["id"] and raw[l]["URL"] == en["URL"], f"{l}: FLORES rows not aligned with English"
+  data = {"row_id": list(range(len(en["id"]))), "flores_id": en["id"], "doc": en["URL"], "domain": en["domain"],
+          "topic": en["topic"], "en": en["sentence"]} | {l: raw[l]["sentence"] for l in langs}
+  ds = Dataset.from_dict(data).map(clean_row, fn_kwargs={"languages": ["en", *langs]})
+  info = {"set": "flores200", "split": split, "revision": revision, "n": len(ds), "langs": langs,
+          "groups": len(set(en["URL"])), "empty_targets": {l: sum(not t for t in ds[l]) for l in langs},
+          "domains": dict(Counter(en["domain"]))}
+  print(f"[flores200] {len(ds)} rows, {info['groups']} articles, empty targets {info['empty_targets']}")
+  return ds, info
+
+
+def openwho_coverage(langs=TARGETS, revision=None):
+  """Sentences / documents per language in OpenWHO (sentence configs 'sent__<iso3>'), at the pinned revision."""
+  import pandas as pd
+  from datasets import load_dataset
+  from huggingface_hub import HfApi
+  meta = EXTRA_TEST_SETS["openwho"]
+  revision = revision or meta["revision"]
+  files = HfApi().list_repo_files(meta["repo"], repo_type="dataset", revision=revision)
+  rows = []
+  for lang in langs:
+    cfg = f"sent__{OPENWHO_ISO3[lang]}"
+    if not any(f.startswith(cfg + "/") for f in files):
+      rows.append({"lang": lang, "config": cfg, "sentences": 0, "documents": 0})
+      continue
+    d = load_dataset(meta["repo"], cfg, split="train", revision=revision).to_pandas()
+    rows.append({"lang": lang, "config": cfg, "sentences": len(d),
+                 "documents": d.groupby(["course_id", "section_index", "subsection_index"]).ngroups})
+  return pd.DataFrame(rows).set_index("lang")
+
+
+def overlap_report(units, splits=("train", "validation", "test"), config="health", revision=AFRIDOC_REVISION):
+  """Exact English overlap (lower-cased, whitespace-normalised) of a test set with AFRIDOC-MT splits."""
+  from datasets import load_dataset
+  key = lambda s: " ".join(unicodedata.normalize("NFC", s or "").lower().split())
+  test = [key(s) for s in units["en"]]
+  out = {}
+  for split in splits:
+    seen = {key(s) for s in load_dataset(AFRIDOC_DATASET, config, split=split, revision=revision)["en"]}
+    out[f"in_afridoc_{split}"] = sum(t in seen for t in test)
+  return out
+
+
+def extra_row_ids(units, langs):
+  """{lang: row_ids with a non-empty source and reference} -> generate only these."""
+  return {l: [i for i, (s, t) in enumerate(zip(units["en"], units[l])) if s and t] for l in langs}
+
+
+def extra_test_records(units, langs, level="sent"):
+  """TranslatePsy prompt records (same prompt and id scheme as the AFRIDOC test records)."""
+  ids = extra_row_ids(units, langs)
+  return [convert_row_to_prompt_translate_psy(units[i], "en", l, level) for l in langs for i in ids[l]]
+
+
 
