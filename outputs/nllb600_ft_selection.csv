@@ -1,0 +1,7 @@
+step,name,epoch,chrfpp,ssa_comet,ssa_comet_gap,eligible,chosen,hit_limit,degenerate,chrfpp_dev300,ssa_comet_dev300
+0,zero_shot,0,47.16,0.5497,-0.0394,False,False,43,70,45.49,0.5434
+550,checkpoint-550,1,55.2,0.5795,-0.0096,False,False,30,42,55.26,0.5842
+1100,checkpoint-1100,2,55.99,0.5839,-0.0052,False,False,25,38,55.89,0.589
+1650,checkpoint-1650,3,56.61,0.5879,-0.0012,True,False,9,20,56.4,0.5923
+2200,checkpoint-2200,4,56.9,0.5888,-0.0003,True,False,10,17,56.57,0.5925
+2750,checkpoint-2750,5,56.93,0.5891,0.0,True,True,8,14,56.25,0.5924

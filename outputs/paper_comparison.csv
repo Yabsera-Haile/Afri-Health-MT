@@ -1,0 +1,7 @@
+,am,ha,sw,yo,zu,avg,note
+"AfriDocMT NLLB-SFT 1.3B (30 dir, 2 domains)",55.9,67.4,81.3,61.5,73.7,68.0,paper
+AfriDocMT NLLB-200 1.3B (bare),49.8,64.7,75.5,45.1,69.0,60.8,paper
+AfriDocMT NLLB-200 0.6B (bare),48.8,62.7,74.0,42.6,68.1,59.24,paper; avg computed here
+ours NLLB-600M bare (zero-shot),48.69,63.05,74.48,46.38,68.38,60.2,ours
+"ours NLLB-600M FT (5 dir, health)",54.57,67.11,81.25,59.93,73.28,67.23,ours
+ours M1 (TranslatePsy-2B LoRA),55.8,67.57,83.05,61.65,74.36,68.49,ours

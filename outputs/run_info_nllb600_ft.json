@@ -1,0 +1,149 @@
+{
+  "fingerprint": {
+    "args": {
+      "gradient_accumulation_steps": 4,
+      "label_smoothing_factor": 0.1,
+      "learning_rate": 5e-05,
+      "lr_scheduler_type": "linear",
+      "num_train_epochs": 5,
+      "per_device_train_batch_size": 16,
+      "seed": 42,
+      "warmup_steps": 83,
+      "weight_decay": 0.0
+    },
+    "lora_config": null,
+    "model_id": "facebook/nllb-200-distilled-600M",
+    "n_train": 35198,
+    "train_sample_sha1": "05e8b39d2ac12d5eec1b93042d22e165a8c7e42a"
+  },
+  "training_config": {
+    "output_dir": "/content/drive/MyDrive/healthmt/runs/nllb600_ft_full",
+    "num_train_epochs": 5,
+    "per_device_train_batch_size": 16,
+    "per_device_eval_batch_size": 16,
+    "gradient_accumulation_steps": 4,
+    "learning_rate": 5e-05,
+    "optim": "adamw_torch",
+    "weight_decay": 0.0,
+    "lr_scheduler_type": "linear",
+    "warmup_steps": 83,
+    "label_smoothing_factor": 0.1,
+    "bf16": true,
+    "eval_strategy": "epoch",
+    "save_strategy": "epoch",
+    "save_only_model": true,
+    "logging_steps": 25,
+    "report_to": "none",
+    "seed": 42,
+    "dataloader_num_workers": 2
+  },
+  "cfg": {
+    "model_id": "facebook/nllb-200-distilled-600M",
+    "task": "seq2seq",
+    "mode": "train",
+    "dtype": "float32",
+    "fold": null,
+    "max_len": 256,
+    "n_dropped_over_max_len": 1,
+    "selection": "dev chrF++ among checkpoints within 0.005 dev SSA-COMET (ssa-comet-mtl) of the best; full validation set; bare NLLB not a candidate",
+    "differences_from_afridocmt": "600M distilled vs 1.3B; 5 directions (en->xx) vs 30; health only vs health+tech; 5 epochs vs their step budget; selection on dev chrF++ + SSA-COMET vs their criterion (paper: Table 5 NLLB-SFT)"
+  },
+  "selection": {
+    "chosen": "checkpoint-2750",
+    "chosen_step": 2750,
+    "chosen_epoch": 5,
+    "rule": "max dev chrF++ among checkpoints with dev SSA-COMET >= best - 0.005; bare NLLB excluded",
+    "dev_set": "validation, 4884 sentence pairs",
+    "per_checkpoint": [
+      {
+        "step": 0,
+        "name": "zero_shot",
+        "epoch": 0,
+        "chrfpp": 47.16,
+        "ssa_comet": 0.5497,
+        "ssa_comet_gap": -0.0394,
+        "eligible": false,
+        "chosen": false,
+        "hit_limit": 43,
+        "degenerate": 70,
+        "chrfpp_dev300": 45.49,
+        "ssa_comet_dev300": 0.5434
+      },
+      {
+        "step": 550,
+        "name": "checkpoint-550",
+        "epoch": 1,
+        "chrfpp": 55.2,
+        "ssa_comet": 0.5795,
+        "ssa_comet_gap": -0.0096,
+        "eligible": false,
+        "chosen": false,
+        "hit_limit": 30,
+        "degenerate": 42,
+        "chrfpp_dev300": 55.26,
+        "ssa_comet_dev300": 0.5842
+      },
+      {
+        "step": 1100,
+        "name": "checkpoint-1100",
+        "epoch": 2,
+        "chrfpp": 55.99,
+        "ssa_comet": 0.5839,
+        "ssa_comet_gap": -0.0052,
+        "eligible": false,
+        "chosen": false,
+        "hit_limit": 25,
+        "degenerate": 38,
+        "chrfpp_dev300": 55.89,
+        "ssa_comet_dev300": 0.589
+      },
+      {
+        "step": 1650,
+        "name": "checkpoint-1650",
+        "epoch": 3,
+        "chrfpp": 56.61,
+        "ssa_comet": 0.5879,
+        "ssa_comet_gap": -0.0012,
+        "eligible": true,
+        "chosen": false,
+        "hit_limit": 9,
+        "degenerate": 20,
+        "chrfpp_dev300": 56.4,
+        "ssa_comet_dev300": 0.5923
+      },
+      {
+        "step": 2200,
+        "name": "checkpoint-2200",
+        "epoch": 4,
+        "chrfpp": 56.9,
+        "ssa_comet": 0.5888,
+        "ssa_comet_gap": -0.0003,
+        "eligible": true,
+        "chosen": false,
+        "hit_limit": 10,
+        "degenerate": 17,
+        "chrfpp_dev300": 56.57,
+        "ssa_comet_dev300": 0.5925
+      },
+      {
+        "step": 2750,
+        "name": "checkpoint-2750",
+        "epoch": 5,
+        "chrfpp": 56.93,
+        "ssa_comet": 0.5891,
+        "ssa_comet_gap": 0.0,
+        "eligible": true,
+        "chosen": true,
+        "hit_limit": 8,
+        "degenerate": 14,
+        "chrfpp_dev300": 56.25,
+        "ssa_comet_dev300": 0.5924
+      }
+    ]
+  },
+  "hub": {
+    "repo": "yab333/afrihealth-nllb600-ft",
+    "tag": "nllb600-ft-v1",
+    "checkpoint": "checkpoint-2750"
+  }
+}

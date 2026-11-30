@@ -1,0 +1,7 @@
+,d_chrf,chrfpp,numbers_kept_%,numbers_kept_quantity_%,numbers_added_%,unit_pairs_kept_%,degenerate_%
+m1_mix,68.49,57.54,97.84,97.06,0.08,96.0,0.1
+nllb600_ft,67.23,55.98,95.85,95.01,0.62,96.36,0.38
+nllb600_zs,60.2,46.78,82.8,78.56,2.26,83.27,1.26
+oracle:m1_mix+nllb600_ft,70.19,59.93,97.77,97.18,0.21,96.0,0.0
+gate:nllb600_ft->m1_mix,67.46,56.2,99.2,98.92,0.01,96.73,0.01
+gate:m1_mix->nllb600_ft,68.55,57.61,99.24,98.92,0.01,96.73,0.01
