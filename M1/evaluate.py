@@ -1544,6 +1544,65 @@ def dev_comet_curve(dev_paths, units_ds, models=None, cache_path=None, steps=Non
     return pd.DataFrame(rows).sort_values(["metric", "step"]).set_index(["metric", "step"])
 
 
+M2_SELECTION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "m2_selection.json")
+
+
+def load_m2_selection_rule(path=M2_SELECTION_FILE):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def tico_dev_scores(outputs, units_ds, split, langs=("am", "ha", "sw", "zu")):
+    """
+    Dev chrF++ on TICO-19 DEV, mirroring dev_scores: corpus chrF++ per language with norm() (NFC +
+    whitespace) on hypotheses and references; 'avg' = macro average over langs (the M2 gate metric).
+    units_ds = pdata.load_tico19(split="dev")[0]. split must be "dev": the TICO-19 test split is never
+    used for selection (raises otherwise).
+    """
+    if split != "dev":
+        raise ValueError("TICO-19 test must never be used for selection: tico_dev_scores needs split='dev'")
+    m = sacrebleu.metrics.CHRF(word_order=2)
+    U = units_ds.to_list() if hasattr(units_ds, "to_list") else list(units_ds)
+    res = {}
+    for lang in langs:
+        o = sorted([x for x in outputs if _target(x) == lang], key=lambda x: x["row_id"])
+        if not o:
+            raise ValueError(f"no {lang} outputs")
+        res[lang] = round(m.corpus_score([norm(x["hypothesis"]) for x in o],
+                                         [[norm(U[x["row_id"]][lang]) for x in o]]).score, 2)
+    res["avg"] = round(sum(res[l] for l in langs) / len(langs), 2)
+    res["n"] = sum(1 for x in outputs if _target(x) in langs)
+    return res
+
+
+def select_m2_checkpoint(checkpoints, draft_gate_score, rule=None):
+    """
+    M2 checkpoint selection (rule in M1/m2_selection.json, fixed before any M2 training).
+    checkpoints: [{"name", "gate" (TICO-19 dev chrF++ avg), "chrfpp" (AFRIDOC validation),
+                   "ssa_comet" (AFRIDOC validation)}]; draft_gate_score: the edited NLLB-ft draft's gate score.
+    Returns (chosen name, flagged, table): flagged=True when no checkpoint passed the gate (fallback).
+    """
+    import pandas as pd
+    rule = rule or load_m2_selection_rule()
+    tol = rule["primary"]["comet_tol"]
+    t = pd.DataFrame(checkpoints).set_index("name")
+    t["passes_gate"] = t["gate"] >= draft_gate_score
+    t["gate_minus_draft"] = (t["gate"] - draft_gate_score).round(2)
+    ok = t[t.passes_gate]
+    t["eligible"] = False
+    if len(ok):
+        best = ok["ssa_comet"].max()
+        elig = ok[ok["ssa_comet"] >= best - tol - 1e-12]
+        t.loc[elig.index, "eligible"] = True
+        chosen = elig.sort_values(["chrfpp", "ssa_comet"], ascending=False, kind="stable").index[0]
+        flagged = False
+    else:
+        chosen = t.sort_values(["gate", "chrfpp"], ascending=False, kind="stable").index[0]
+        flagged = True
+    t["chosen"] = t.index == chosen
+    return chosen, flagged, t.reset_index()
+
+
 def generation_flags(dev_paths, steps=None, langs=LANGS):
     """
     Per checkpoint (row = step) and language: number of outputs that hit max_new_tokens and

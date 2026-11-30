@@ -1,0 +1,26 @@
+{
+  "rule_version": "m2-selection-v1",
+  "fixed_before_any_m2_training": true,
+  "description": "M2 checkpoint selection. (1) Gate: keep checkpoints whose TICO-19 DEV chrF++ (corpus chrF++ per language, NFC/whitespace-normalised as dev_scores, macro-averaged over am/ha/sw/zu) is at least that of the NLLB-ft draft they edit (the same draft file, same sentences). (2) Among the kept checkpoints, the nllb600_ft criterion on AFRIDOC-MT validation: checkpoints whose SSA-COMET is within comet_tol of the best kept checkpoint, then the highest chrF++. (3) If no checkpoint passes the gate: the highest TICO-19 dev chrF++, flagged. TICO-19 TEST is never used for any selection decision.",
+  "gate": {
+    "dataset": "tico19",
+    "split": "dev",
+    "revision": "55d70dc0b1d1d0b2151c5e22815d823fedac3f2f",
+    "langs": ["am", "ha", "sw", "zu"],
+    "metric": "chrfpp",
+    "average": "macro over langs",
+    "baseline": "NLLB-ft draft (nllb600-ft-v1) chrF++ on the same TICO-19 dev sentences",
+    "comparison": ">="
+  },
+  "primary": {
+    "dataset": "afridoc",
+    "split": "validation (full sentence set, 4,884 pairs)",
+    "chrfpp": "dev_scores()['all'] (corpus chrF++ over all validation pairs)",
+    "comet_model": "McGill-NLP/ssa-comet-mtl",
+    "comet": "mean segment SSA-COMET over all validation pairs (dev_comet_curve 'all')",
+    "comet_tol": 0.005,
+    "same_as": "nllb600_ft selection (evaluate.select_checkpoint)"
+  },
+  "fallback": "highest gate metric (TICO-19 dev chrF++), flagged",
+  "never_used_for_selection": ["tico19 test", "flores200 devtest", "afridoc test"]
+}
