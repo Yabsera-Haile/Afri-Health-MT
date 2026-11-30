@@ -58,9 +58,17 @@ def load_eval_splits(level, split="test", revision=AFRIDOC_REVISION):
 
 
 # ----------------------------------------------------------------------------- output files
+def _open_text(path, mode):
+    """open() for .jsonl and gzip-compressed .jsonl.gz files alike."""
+    if path.endswith(".gz"):
+        import gzip
+        return gzip.open(path, mode + "t", encoding="utf-8")
+    return open(path, mode, encoding="utf-8")
+
+
 def save_outputs(outputs, path, append=False):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "a" if append else "w", encoding="utf-8") as f:
+    with _open_text(path, "a" if append else "w") as f:
         for o in outputs:
             f.write(json.dumps(o, ensure_ascii=False) + "\n")
 
@@ -68,7 +76,7 @@ def save_outputs(outputs, path, append=False):
 def load_outputs(path):
     if not os.path.exists(path):
         return []
-    with open(path, encoding="utf-8") as f:
+    with _open_text(path, "r") as f:
         return [json.loads(line) for line in f if line.strip()]
 
 
@@ -1189,13 +1197,16 @@ def dev_scores(dev_outputs, dev_records):
     checkpoint selection: corpus chrF++ against the dev records' reference completions).
     dev_records: records from data/val.jsonl (or the subset), matched to outputs by id.
     """
-    ref = {r["id"]: r["completion"][0]["content"] for r in dev_records}
+    # norm() (NFC + whitespace) on both sides, as in the test evaluation: bare NLLB writes Yoruba in
+    # decomposed Unicode, which without NFC lowered its dev chrF++ (47.16 vs 47.75 on full validation);
+    # outputs already in NFC (all fine-tuned checkpoints, M1) score exactly as before.
+    ref = {r["id"]: norm(r["completion"][0]["content"]) for r in dev_records}
     o = [x for x in dev_outputs if x["id"] in ref]
     m = sacrebleu.metrics.CHRF(word_order=2)
-    res = {"all": round(m.corpus_score([x["hypothesis"] for x in o], [[ref[x["id"]] for x in o]]).score, 2)}
+    res = {"all": round(m.corpus_score([norm(x["hypothesis"]) for x in o], [[ref[x["id"]] for x in o]]).score, 2)}
     for lang in sorted({_target(x) for x in o}):
         ol = [x for x in o if _target(x) == lang]
-        res[lang] = round(m.corpus_score([x["hypothesis"] for x in ol], [[ref[x["id"]] for x in ol]]).score, 2)
+        res[lang] = round(m.corpus_score([norm(x["hypothesis"]) for x in ol], [[ref[x["id"]] for x in ol]]).score, 2)
     res["n"] = len(o)
     return res
 
@@ -1424,6 +1435,140 @@ def oracle_select(systems, units_ds):
         best = max(names, key=lambda n: m.sentence_score(norm(by[n][key]["hypothesis"]), [ref]).score)
         out.append(dict(by[best][key], source_system=best))
     return out
+
+
+# ----------------------------------------------------------------------------- M2 drafts
+def first_batches(source_ds, row_ids_by_lang, n_batches, batch_size=32):
+    """
+    {lang: row ids of the first n_batches[lang] batches} in generate_nllb's order (rows sorted by
+    source length, longest first, stable). Regenerating exactly these rows reproduces the original
+    batches (same padding), so bf16 outputs must be identical -> reproducibility checks.
+    row_ids_by_lang: {lang: rows the original run translated} (None = all rows); n_batches: {lang: k}.
+    """
+    en = list(source_ds["en"])
+    out = {}
+    for lang, k in n_batches.items():
+        ids = range(len(en)) if row_ids_by_lang is None or row_ids_by_lang.get(lang) is None \
+            else sorted(set(row_ids_by_lang[lang]))
+        rows = sorted(ids, key=lambda i: len(en[i]), reverse=True)
+        out[lang] = rows[:k * batch_size]
+    return out
+
+
+def diff_outputs(new, ref):
+    """Rows of `new` whose hypothesis differs from the same id in `ref` (DataFrame; empty = identical)."""
+    import pandas as pd
+    r = {o["id"]: o["hypothesis"] for o in ref}
+    missing = [o["id"] for o in new if o["id"] not in r]
+    assert not missing, f"{len(missing)} ids not in the reference outputs, e.g. {missing[:3]}"
+    return pd.DataFrame([{"id": o["id"], "new": o["hypothesis"], "ref": r[o["id"]]}
+                         for o in new if o["hypothesis"] != r[o["id"]]])
+
+
+DRAFT_CHECKS = tuple(c for c in GATE_CHECKS if c != "wrong_lang")     # rule checks without LID
+
+
+def draft_records(outputs, pairs, split, draft_system, positions, draft_model, draft_model_fold=None,
+                  folds=None, shared=None):
+    """
+    Draft records for the post-editor (one per sentence x target language x draft system):
+    id, row_id, doc_id, position_in_doc, split, fold, trg, source, draft, reference, draft_system,
+    draft_model, draft_model_fold, hit_limit, degenerate, checks_failed (rule checks, no LID),
+    quantities_missing, chrfpp (sentence chrF++), identical, shared_across_folds.
+    outputs  : generate_nllb outputs (row_id = index in the raw split)
+    pairs    : prepare_health_data.load_nllb_pairs(split) -> cleaned source/reference (the training text)
+    positions: prepare_health_data.doc_positions(split); folds: document_folds() (train only)
+    draft_model_fold: fold the DRAFTING model was trained on ("A"/"B"), None for bare / NLLB-full.
+    """
+    m = sacrebleu.metrics.CHRF(word_order=2)
+    out_by = {(_target(o), o["row_id"]): o for o in outputs}
+    recs = []
+    for lang, ds in pairs.items():
+        for row, src, ref in zip(ds["row_id"], ds["en"], ds[lang]):
+            o = out_by.get((lang, row))
+            if o is None:
+                continue
+            d, h = o["hypothesis"], norm(o["hypothesis"])
+            doc, pos = positions[row]
+            recs.append({"id": f"{split}-sent-{row}-en-{lang}", "row_id": row, "doc_id": doc, "position_in_doc": pos,
+                         "split": split, "fold": folds["row_fold"][row] if folds else None, "trg": lang,
+                         "source": src, "draft": d, "reference": ref, "draft_system": draft_system,
+                         "draft_model": draft_model, "draft_model_fold": draft_model_fold,
+                         "hit_limit": bool(o.get("hit_limit")), "degenerate": is_degenerate(d),
+                         "checks_failed": safety_checks(src, d, lang, checks=DRAFT_CHECKS),
+                         "quantities_missing": numbers_kept(src, h, "quantity") is False,
+                         "chrfpp": round(m.sentence_score(h, [norm(ref)]).score, 2),
+                         "identical": h == norm(ref),
+                         "shared_across_folds": (row in shared) if shared is not None else None})
+    return recs
+
+
+def check_crossfit(crossfit, bare, folds, pairs):
+    """
+    Asserts for the training drafts: every (lang, row) of the cleaned training pairs has exactly one
+    ft_crossfit draft and one bare draft; every ft_crossfit draft comes from the model trained on the
+    OTHER fold (so no sentence was drafted by a model that trained on it).
+    """
+    want = {(l, r) for l, ds in pairs.items() for r in ds["row_id"]}
+    for name, recs in (("ft_crossfit", crossfit), ("bare", bare)):
+        keys = [(x["trg"], x["row_id"]) for x in recs]
+        assert len(keys) == len(set(keys)), f"{name}: duplicate drafts"
+        assert set(keys) == want, f"{name}: {len(want - set(keys))} missing, {len(set(keys) - want)} unexpected"
+    bad = [x["id"] for x in crossfit
+           if x["fold"] != folds["row_fold"][x["row_id"]] or x["draft_model_fold"] not in ("A", "B")
+           or x["draft_model_fold"] == x["fold"]]
+    assert not bad, f"{len(bad)} cross-fit drafts from a model trained on their own fold, e.g. {bad[:3]}"
+    print(f"cross-fit OK: {len(crossfit)} ft_crossfit + {len(bare)} bare drafts, every row drafted by the other fold's model")
+
+
+def add_comet(records, units_ds, cache_path=None, dataset=None, model=SSA_COMET_REF, **kw):
+    """Adds per-record 'ssa_comet' (reference-based) via comet_for_system (one call per language,
+    cached). units_ds = the raw split (row_id -> en / lang), as for every other COMET score."""
+    outs = [{"id": r["id"], "row_id": r["row_id"], "trg": r["trg"], "hypothesis": r["draft"]} for r in records]
+    langs = sorted({r["trg"] for r in records})
+    res = comet_for_system(outs, units_ds, langs=langs, models={"ssa_comet": model},
+                           cache_path=cache_path, dataset=dataset, **kw)
+    for lang in langs:
+        rows = sorted([r for r in records if r["trg"] == lang], key=lambda r: r["row_id"])
+        for r, s in zip(rows, res[lang]["ssa_comet"]["segments"]):
+            r["ssa_comet"] = round(float(s), 4)
+    return records
+
+
+def draft_report(records, langs=LANGS):
+    """
+    The editor's workload per (split, draft_system, language) + 'all': corpus chrF++, mean SSA-COMET,
+    % identical / chrF++ >= 90 (drafts to leave alone), hit_limit, degenerate, each rule check and
+    quantities missing; the same rule checks on the REFERENCES (`*_ref_%`) as a baseline.
+    """
+    import pandas as pd
+    m = sacrebleu.metrics.CHRF(word_order=2)
+    df = pd.DataFrame(records)
+    pct = lambda s: round(100 * float(s.mean()), 2)
+    ref_failed, ref_qty = {}, {}                      # once per reference (same id = same reference)
+    for r in records:
+        if r["id"] not in ref_failed:
+            ref_failed[r["id"]] = safety_checks(r["source"], r["reference"], r["trg"], checks=DRAFT_CHECKS)
+            ref_qty[r["id"]] = numbers_kept(r["source"], norm(r["reference"]), "quantity") is False
+    df["ref_failed"], df["ref_quantities_missing"] = df.id.map(ref_failed), df.id.map(ref_qty)
+    rows = []
+    for (split, system), g in df.groupby(["split", "draft_system"]):
+        for lang in [l for l in langs if l in set(g.trg)] + ["all"]:
+            x = g if lang == "all" else g[g.trg == lang]
+            row = {"split": split, "draft_system": system, "lang": lang, "n": len(x),
+                   "chrfpp": round(m.corpus_score([norm(h) for h in x.draft], [[norm(r) for r in x.reference]]).score, 2),
+                   "ssa_comet": round(x.ssa_comet.mean(), 4) if "ssa_comet" in x else None,
+                   "identical_%": pct(x.identical), "chrfpp_ge_90_%": pct(x.chrfpp >= 90),
+                   "hit_limit_%": pct(x.hit_limit), "degenerate_%": pct(x.degenerate),
+                   "quantities_missing_%": pct(x.quantities_missing),
+                   "quantities_missing_ref_%": pct(x.ref_quantities_missing),
+                   "any_check_failed_%": pct(x.checks_failed.map(bool)),
+                   "any_check_failed_ref_%": pct(x.ref_failed.map(bool))}
+            for c in DRAFT_CHECKS:
+                row[f"{c}_%"] = pct(x.checks_failed.map(lambda f: c in f))
+                row[f"{c}_ref_%"] = pct(x.ref_failed.map(lambda f: c in f))
+            rows.append(row)
+    return pd.DataFrame(rows)
 
 
 # ----------------------------------------------------------------------------- COMET worker
