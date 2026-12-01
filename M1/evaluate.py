@@ -1474,7 +1474,7 @@ def comet_scores(srcs, hyps, refs=None, model_name=SSA_COMET_QE, batch_size=32, 
 # reference was also one of its evaluation metrics (footnote 12) and data-mix choices were made on benchmark
 # results. We run the LARGE hybrid checkpoint (same family and training data, smaller) in REFERENCE mode, so
 # scores may favour zero-shot TranslatePsy. Report-only; never a selection or success criterion.
-METRICX_MODEL = "google/metricx-24-hybrid-large-v2p6-bfloat16"
+METRICX_MODEL = "google/metricx-24-hybrid-large-v2p6"   # canonical float32 checkpoint (the -bfloat16 copy shifts segment scores up to ~0.5)
 METRICX_TOKENIZER = "google/mt5-large"        # mT5 sizes share one SentencePiece vocabulary
 METRICX_REPO = "https://github.com/google-research/metricx.git"
 METRICX_COMMIT = "fc4978eb064670f7cc33e93ea4f52d38396b8ae6"
@@ -1495,7 +1495,7 @@ def setup_metricx_env(env_dir=METRICX_ENV, python_version="3.11"):
     if not os.path.exists(_env_python(env_dir)):
         subprocess.run([sys.executable, "-m", "uv", "venv", env_dir, "--python", python_version], check=True)
     subprocess.run([sys.executable, "-m", "uv", "pip", "install", "--python", _env_python(env_dir), "transformers==4.30.2",
-                    "sentencepiece==0.1.99", "numpy<2", "protobuf<5", "sacrebleu", "torch"], check=True)
+                    "sentencepiece==0.1.99", "numpy<2", "protobuf==3.20.3", "sacrebleu", "torch"], check=True)   # transformers 4.30 tokenizers need protobuf 3.20
     repo = os.path.join(env_dir, "metricx")
     if not os.path.exists(repo):
         subprocess.run(["git", "clone", "-q", METRICX_REPO, repo], check=True)
@@ -1513,7 +1513,8 @@ def _metricx_predict_inprocess(data, model_name, tokenizer_name, repo_dir, batch
     from metricx24 import models
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     tok = transformers.AutoTokenizer.from_pretrained(tokenizer_name)
-    model = models.MT5ForRegression.from_pretrained(model_name, torch_dtype="auto").to(dev).eval()
+    # float32 compute (bf16 weights upcast losslessly): in bf16, padded batches change scores by up to ~0.16
+    model = models.MT5ForRegression.from_pretrained(model_name, torch_dtype=torch.float32).to(dev).eval()
     texts = [f"source: {d['src']} candidate: {d['mt']}" + ("" if qe else f" reference: {d['ref']}") for d in data]
     ids = [x[:-1] for x in tok(texts, max_length=max_len, truncation=True, padding=False)["input_ids"]]
     order = sorted(range(len(ids)), key=lambda i: len(ids[i]), reverse=True)

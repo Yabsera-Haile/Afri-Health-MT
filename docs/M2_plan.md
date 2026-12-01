@@ -28,7 +28,7 @@ corpus chrF++ and SSA-COMET. M2 must therefore be selected and judged beyond AFR
 | TICO-19 test corpus chrF++ (avg am/ha/sw/zu, as in the second-test report) | >= 50.38 (zero-shot TranslatePsy) | m2_report |
 | number safety: wrong_value_% of source quantities | <= M1 + gate (M1 primary, NLLB-ft fallback): AFRIDOC 0.04, TICO-19 0.07, FLORES 0.00 | outputs/m2_success_baselines_numbers.csv |
 
-Report-only (never a criterion): MetricX-24 Large (reference mode; lower is better). Circularity caveat:
+Report-only (never a criterion): MetricX-24 hybrid Large v2p6 (float32 checkpoint and compute, reference mode, batched with padding = identical to one-by-one scoring within 1e-5; lower is better). Circularity caveat:
 TranslatePsy's synthetic training data was filtered with an average of AfriCOMET-QE, SSA-COMET (ssa-comet-mtl)
 and MetricX-24 hybrid **XL** in **QE** mode (TranslatePsy paper, arXiv 2608.18655, sec. 3.2, footnote 5); MetricX-24
 XL with reference was also one of its evaluation metrics. Our MetricX (and SSA-COMET) may therefore favour
