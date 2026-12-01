@@ -283,7 +283,13 @@
   "percent_words": [
    "በመቶ",
    "ከመቶ"
-  ]
+  ],
+  "references": [
+   "https://en.wiktionary.org/wiki/Category:Amharic_cardinal_numbers",
+   "https://lingweb.eva.mpg.de/channumerals/Amharic.htm",
+   "Leslau, W. (1995) Reference Grammar of Amharic. Harrassowitz: https://www.harrassowitz-verlag.de/titel_916.ahtml"
+  ],
+  "references_note": "Links checked 2026-12-01 (they resolve); the lexicon has NOT yet been checked against them."
  },
  "ha": {
   "source": "PROVENANCE: written by the assistant (Claude) from general knowledge of the language's number system; NOT checked against the cited references or by a native speaker. The references are where such forms are documented and should be used for verification. Standard Hausa numerals (documented in e.g. Newman, The Hausa Language, 2000, ch. 'Numerals'; Jaggar, Hausa, 2001). Hooked letters and apostrophes are folded (ɗ->d, ƙ->k, ɓ->b, ƴ->y; ' removed), so 'arba'in'/'arbain' and 'ɗari'/'dari' match. Includes subtractive 'X babu ɗaya/biyu' (documented in e.g. ashirin babu biyu = 18).",
@@ -564,7 +570,13 @@
    "kaso",
    "kashi",
    "cikin ɗari"
-  ]
+  ],
+  "references": [
+   "https://en.wiktionary.org/wiki/Category:Hausa_numerals",
+   "https://lingweb.eva.mpg.de/channumerals/Hausa.htm (data: Paul Newman)",
+   "Newman, P. (2000) The Hausa Language: An Encyclopedic Reference Grammar. Yale UP: https://glottolog.org/resource/reference/id/160832"
+  ],
+  "references_note": "Links checked 2026-12-01 (they resolve); the lexicon has NOT yet been checked against them."
  },
  "sw": {
   "source": "PROVENANCE: written by the assistant (Claude) from general knowledge of the language's number system; NOT checked against the cited references or by a native speaker. The references are where such forms are documented and should be used for verification. Standard Swahili numerals (documented in e.g. Ashton, Swahili Grammar, 1944; Wiktionary 'Swahili numbers'). Numbers 1-5 and 8 agree with the noun class; the common class prefixes (wa-, mi-, ma-, vi-, m-) are listed as forms.",
@@ -797,10 +809,16 @@
   "verified": false,
   "percent_words": [
    "asilimia"
-  ]
+  ],
+  "references": [
+   "https://en.wiktionary.org/wiki/Category:Swahili_cardinal_numbers",
+   "https://lingweb.eva.mpg.de/channumerals/Swahili.htm",
+   "Ashton, E. O. (1944) Swahili Grammar (including intonation). Longmans: https://glottolog.org/resource/reference/id/64233"
+  ],
+  "references_note": "Links checked 2026-12-01 (they resolve); the lexicon has NOT yet been checked against them."
  },
  "yo": {
-  "source": "PROVENANCE: written by the assistant (Claude) from general knowledge of the language's number system; NOT checked against the cited references or by a native speaker. The references are where such forms are documented and should be used for verification. Standard Yoruba numerals (vigesimal, with additive -lé- and subtractive -dín- forms, e.g. méjìdínlọ́gọ́rin = 80-2 = 78; Abraham, Dictionary of Modern Yoruba, 1958; Ekundayo 1977, 'Vigesimal numeral derivational morphology: Yoruba grammatical competence epitomized'). Tone marks (grave/acute/macron) and hyphens are removed before matching (under-dots are kept); this makes some words ambiguous (ogún 20 / ogun war, ìgbà time / igba 200, àrùn disease / àrún 5), which are listed as weak.",
+  "source": "PROVENANCE: written by the assistant (Claude) from general knowledge of the language's number system; NOT checked against the cited references or by a native speaker. The references are where such forms are documented and should be used for verification. Standard Yoruba numerals (vigesimal, with additive -lé- and subtractive -dín- forms, e.g. méjìdínlọ́gọ́rin = 80-2 = 78; Abraham, Dictionary of Modern Yoruba, 1958; Ekundayo 1977 on Yoruba vigesimal numeral morphology - cited from memory, exact article not located; see 'references' for checked links). Tone marks (grave/acute/macron) and hyphens are removed before matching (under-dots are kept); this makes some words ambiguous (ogún 20 / ogun war, ìgbà time / igba 200, àrùn disease / àrún 5), which are listed as weak.",
   "normalize": {
    "strip_marks": [
     "0300",
@@ -1143,7 +1161,15 @@
    "nínú ọgọ́rùn"
   ],
   "ordinal_k_prefix": true,
-  "ordinal_note": "Ordinals: k- replaces the m- of the cardinal (mẹ́rìndínlógún 16 -> kẹrìndínlógún 16th), generated from every m- form; ìkíní/èkíní (first) listed."
+  "ordinal_note": "Ordinals: k- replaces the m- of the cardinal (mẹ́rìndínlógún 16 -> kẹrìndínlógún 16th), generated from every m- form; ìkíní/èkíní (first) listed.",
+  "references": [
+   "https://en.wiktionary.org/wiki/Category:Yoruba_cardinal_numbers",
+   "https://en.wikipedia.org/wiki/Yoruba_numerals",
+   "https://lingweb.eva.mpg.de/channumerals/Yoruba.htm",
+   "Vigesimal Numerals on Ife (Togo) and Ife (Nigeria) Dialects of Yoruba, Linguistik Online: https://bop.unibe.ch/linguistik-online/article/download/411/652",
+   "Ekundayo, S. A. (1972) PhD thesis, University of Edinburgh (chapter on Yoruba vigesimal numerals): https://era.ed.ac.uk/bitstreams/171c12a2-0b66-4eed-ac75-fe4f2397a3f2/download"
+  ],
+  "references_note": "Links checked 2026-12-01 (they resolve); the lexicon has NOT yet been checked against them."
  },
  "zu": {
   "source": "PROVENANCE: written by the assistant (Claude) from general knowledge of the language's number system; NOT checked against the cited references or by a native speaker. The references are where such forms are documented and should be used for verification. Standard Zulu numerals (documented in e.g. Doke, Textbook of Zulu Grammar, 1927/1992; Poulos & Msimang, A Linguistic Analysis of Zulu, 1998). Numbers 1-5 agree with the noun class, so stems are matched at the END of a word with any prefix (ababili, amabili, ezimbili); tens/hundreds/thousands use the plural nouns amashumi/amakhulu/izinkulungwane + an agreeing unit, and 11-19 'ishumi na-'.",
@@ -1390,7 +1416,13 @@
   "verified": false,
   "percent_words": [
    "phesenti"
-  ]
+  ],
+  "references": [
+   "https://en.wiktionary.org/wiki/Category:Zulu_cardinal_numbers",
+   "https://lingweb.eva.mpg.de/channumerals/Zulu.htm",
+   "Doke, C. M. (1927) Text-book of Zulu Grammar. Witwatersrand UP / Longmans: https://wals.info/refdb/record/Doke-1927"
+  ],
+  "references_note": "Links checked 2026-12-01 (they resolve); the lexicon has NOT yet been checked against them."
  },
  "en": {
   "source": "English cardinal numerals (source side; reported as class source_word, kept out of the digit-based headline).",
