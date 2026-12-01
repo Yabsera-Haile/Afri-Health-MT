@@ -2710,17 +2710,32 @@ def weekly_update_tables(outputs_dir="outputs", out_path=None):
            "Paper rows: AFRIDOC-MT (EMNLP 2025) Table 5 / Table 15; NLLB-SFT 1.3B was trained on 30 directions and 2 domains.", ""]
 
     # 2. Step 1 significance
-    sig = rd("significance_nllb600_ft.csv")
-    rows = []
-    for (a, b, m), g in sig.groupby(["A", "B", "metric"], sort=False):
-        avg = g[g.lang == "avg"].iloc[0]
-        per = g[g.lang != "avg"]
-        f = "{:+.4f}" if "comet" in m else "{:+.2f}"
-        rows.append({"comparison": f"{NAMES[a]} − {NAMES[b]}", "metric": m, "Δ avg": f.format(avg.delta),
-                     "95% CI": f"[{f.format(avg.ci95_low)}, {f.format(avg.ci95_high)}]", "p (avg)": f"{avg.p_two_sided:.3f}",
-                     "languages sig. (Holm)": f"{int((per.p_holm < 0.05).sum())}/5",
-                     "per language Δ": ", ".join(f"{r.lang} {r.delta:+g}{star(r.p_holm)}" for r in per.itertuples())})
+    def sig_rows(sig, level=None):
+        rows = []
+        for (a, b, m), g in sig.groupby(["A", "B", "metric"], sort=False):
+            avg = g[g.lang == "avg"].iloc[0]
+            per = g[g.lang != "avg"]
+            f = "{:+.4f}" if "comet" in m else "{:+.2f}"
+            rows.append(({"level": level} if level else {}) | {
+                "comparison": f"{NAMES[a]} − {NAMES[b]}", "metric": m, "Δ avg": f.format(avg.delta),
+                "95% CI": f"[{f.format(avg.ci95_low)}, {f.format(avg.ci95_high)}]", "p (avg)": f"{avg.p_two_sided:.3f}",
+                "languages sig. (Holm)": f"{int((per.p_holm < 0.05).sum())}/{len(per)}",
+                "per language Δ": ", ".join(f"{r.lang} {r.delta:+g}{star(r.p_holm)}" for r in per.itertuples())})
+        return rows
     md += ["## 2. Step 1 significance (two-sided paired bootstrap over the 61 documents, Holm over languages)", "",
+           _md_table(pd.DataFrame(sig_rows(rd("significance_nllb600_ft.csv")))), ""]
+
+    # 2b. M1 significance: d-chrF (sentences + 5-sentence chunks), SSA-COMET (+ QE, reported only); vs NLLB-ft from Step 1
+    s1 = rd("significance.csv").assign(metric="d_chrf")
+    rows = []
+    for lvl in ("sent", "chunk"):
+        rows += sig_rows(s1[s1.level == lvl], "sentence" if lvl == "sent" else "chunk (5 sentences)")
+    sc = rd("significance_comet.csv")
+    rows += sig_rows(sc[sc.metric == "ssa_comet"], "sentence") + sig_rows(sc[sc.metric == "ssa_comet_qe"], "sentence")
+    nf = rd("significance_nllb600_ft.csv")
+    rows += sig_rows(nf[(nf.A == "m1_mix") & (nf.B == "nllb600_ft")], "sentence")
+    md += ["## 2b. M1 significance (same test: two-sided, 61 documents resampled, Holm over languages)", "",
+           "SSA-COMET-QE is reported only (never used for decisions). * = Holm p < 0.05.", "",
            _md_table(pd.DataFrame(rows)), ""]
 
     # 3. checkpoint selection

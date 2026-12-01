@@ -25,6 +25,22 @@ Paper rows: AFRIDOC-MT (EMNLP 2025) Table 5 / Table 15; NLLB-SFT 1.3B was traine
 | NLLB-600M fine-tuned − TranslatePsy-2B zero-shot | ssa_comet | -0.0252 | [-0.0287, -0.0218] | 0.000 | 5/5 | am -0.047*, ha -0.0268*, sw -0.0192*, yo -0.014*, zu -0.0189* |
 | M1 (TranslatePsy-2B + LoRA) − NLLB-600M fine-tuned | ssa_comet | +0.0200 | [+0.0169, +0.0233] | 0.000 | 5/5 | am +0.0268*, ha +0.0244*, sw +0.0165*, yo +0.0227*, zu +0.0098* |
 
+## 2b. M1 significance (same test: two-sided, 61 documents resampled, Holm over languages)
+
+SSA-COMET-QE is reported only (never used for decisions). * = Holm p < 0.05.
+
+| level | comparison | metric | Δ avg | 95% CI | p (avg) | languages sig. (Holm) | per language Δ |
+|---|---|---|---|---|---|---|---|
+| sentence | M1 (TranslatePsy-2B + LoRA) − TranslatePsy-2B zero-shot | d_chrf | +3.80 | [+3.54, +4.08] | 0.000 | 5/5 | am +1.26*, ha +0.5*, sw +3.38*, yo +11.09*, zu +2.77* |
+| sentence | M1 (TranslatePsy-2B + LoRA) − NLLB-600M bare | d_chrf | +8.29 | [+7.85, +8.80] | 0.000 | 5/5 | am +7.11*, ha +4.52*, sw +8.57*, yo +15.27*, zu +5.98* |
+| chunk (5 sentences) | M1 (TranslatePsy-2B + LoRA) − TranslatePsy-2B zero-shot | d_chrf | +6.23 | [+5.68, +6.80] | 0.000 | 5/5 | am +1.71*, ha +1.75*, sw +3.53*, yo +20.7*, zu +3.49* |
+| sentence | M1 (TranslatePsy-2B + LoRA) − TranslatePsy-2B zero-shot | ssa_comet | -0.0051 | [-0.0069, -0.0034] | 0.000 | 3/5 | am -0.0201*, ha -0.0023, sw -0.0027, yo +0.0087*, zu -0.0091* |
+| sentence | M1 (TranslatePsy-2B + LoRA) − NLLB-600M bare | ssa_comet | +0.0579 | [+0.0540, +0.0621] | 0.000 | 5/5 | am +0.0556*, ha +0.0652*, sw +0.0449*, yo +0.0947*, zu +0.0291* |
+| sentence | M1 (TranslatePsy-2B + LoRA) − TranslatePsy-2B zero-shot | ssa_comet_qe | -0.0118 | [-0.0132, -0.0104] | 0.000 | 4/5 | am -0.0147*, ha -0.0001, sw -0.0092*, yo -0.0193*, zu -0.0158* |
+| sentence | M1 (TranslatePsy-2B + LoRA) − NLLB-600M bare | ssa_comet_qe | +0.0175 | [+0.0154, +0.0194] | 0.000 | 5/5 | am +0.0239*, ha +0.0284*, sw +0.0146*, yo +0.0148*, zu +0.0055* |
+| sentence | M1 (TranslatePsy-2B + LoRA) − NLLB-600M fine-tuned | d_chrf | +1.26 | [+1.03, +1.50] | 0.000 | 5/5 | am +1.23*, ha +0.46*, sw +1.8*, yo +1.72*, zu +1.07* |
+| sentence | M1 (TranslatePsy-2B + LoRA) − NLLB-600M fine-tuned | ssa_comet | +0.0200 | [+0.0169, +0.0233] | 0.000 | 5/5 | am +0.0268*, ha +0.0244*, sw +0.0165*, yo +0.0227*, zu +0.0098* |
+
 ## 3. Checkpoint selection (full AFRIDOC validation; epoch 0 = bare NLLB, not a candidate)
 
 | epoch | dev chrF++ (4,884) | dev SSA-COMET | hit limit | degenerate | dev chrF++ (M1's 300 subset) | chosen |
