@@ -16,22 +16,22 @@ Two-sided paired bootstrap (resampling documents/articles), Holm over languages;
 
 ## afridoc: scores
 
-| system | lang | status | chrfpp | ssa_comet | degenerate_% | qty_digits_% | qty_word_checked_% | qty_absent_% |
-|---|---|---|---|---|---|---|---|---|
-| zs_2b | avg | ok | 52.47 |  | 0.07 | 86.75 | 7.76 | 3.45 |
-| zs_2b | avg4 | ok | 56.18 |  | 0.08 | 94.66 | 2.51 | 1.57 |
-| m1_mix | avg | ok | 57.54 |  | 0.10 | 97.85 | 0.83 | 1.12 |
-| m1_mix | avg4 | ok | 59.03 |  | 0.11 | 97.89 | 0.76 | 1.08 |
-| nllb600_zs | avg | ok | 46.78 |  | 1.26 | 78.92 | 5.71 | 11.63 |
-| nllb600_zs | avg4 | ok | 50.33 |  | 0.49 | 86.76 | 2.15 | 9.83 |
-| nllb600_ft | avg | ok | 55.98 |  | 0.38 | 95.01 | 0.90 | 3.95 |
-| nllb600_ft | avg4 | ok | 57.58 |  | 0.11 | 95.87 | 0.81 | 3.23 |
-| m2_on_bare | avg | MISSING |  |  |  |  |  |  |
-| m2_on_bare | avg4 | MISSING |  |  |  |  |  |  |
-| m2_on_ft | avg | MISSING |  |  |  |  |  |  |
-| m2_on_ft | avg4 | MISSING |  |  |  |  |  |  |
-| m2_gated | avg | MISSING |  |  |  |  |  |  |
-| m2_gated | avg4 | MISSING |  |  |  |  |  |  |
+| system | lang | status | chrfpp | ssa_comet | degenerate_% | qty_exact_% | qty_preserved_% | qty_wrong_value_% | qty_missing_% |
+|---|---|---|---|---|---|---|---|---|---|
+| zs_2b | avg | ok | 52.47 |  | 0.07 | 86.73 | 95.94 | 1.98 | 2.05 |
+| zs_2b | avg4 | ok | 56.18 |  | 0.08 | 94.65 | 97.26 | 1.12 | 1.58 |
+| m1_mix | avg | ok | 57.54 |  | 0.10 | 97.84 | 98.85 | 0.22 | 0.76 |
+| m1_mix | avg4 | ok | 59.03 |  | 0.11 | 97.88 | 98.74 | 0.27 | 0.76 |
+| nllb600_zs | avg | ok | 46.78 |  | 1.26 | 78.88 | 84.79 | 7.77 | 6.04 |
+| nllb600_zs | avg4 | ok | 50.33 |  | 0.49 | 86.74 | 88.94 | 5.44 | 5.35 |
+| nllb600_ft | avg | ok | 55.98 |  | 0.38 | 94.96 | 95.97 | 1.73 | 2.20 |
+| nllb600_ft | avg4 | ok | 57.58 |  | 0.11 | 95.86 | 96.67 | 1.48 | 1.84 |
+| m2_on_bare | avg | MISSING |  |  |  |  |  |  |  |
+| m2_on_bare | avg4 | MISSING |  |  |  |  |  |  |  |
+| m2_on_ft | avg | MISSING |  |  |  |  |  |  |  |
+| m2_on_ft | avg4 | MISSING |  |  |  |  |  |  |  |
+| m2_gated | avg | MISSING |  |  |  |  |  |  |  |
+| m2_gated | avg4 | MISSING |  |  |  |  |  |  |  |
 
 ## afridoc: deltas (avg4)
 
@@ -64,22 +64,22 @@ Two-sided paired bootstrap (resampling documents/articles), Holm over languages;
 
 ## tico19: scores
 
-| system | lang | status | chrfpp | ssa_comet | degenerate_% | qty_digits_% | qty_word_checked_% | qty_absent_% |
-|---|---|---|---|---|---|---|---|---|
-| zs_2b | avg | ok | 50.38 |  | 0.06 | 98.24 | 0.57 | 1.00 |
-| zs_2b | avg4 | ok | 50.38 |  | 0.06 | 98.24 | 0.57 | 1.00 |
-| m1_mix | avg | ok | 49.25 |  | 0.27 | 98.19 | 0.17 | 1.57 |
-| m1_mix | avg4 | ok | 49.25 |  | 0.27 | 98.19 | 0.17 | 1.57 |
-| nllb600_zs | avg | ok | 46.76 |  | 0.36 | 95.80 | 0.57 | 3.34 |
-| nllb600_zs | avg4 | ok | 46.76 |  | 0.36 | 95.80 | 0.57 | 3.34 |
-| nllb600_ft | avg | ok | 48.14 |  | 0.24 | 98.23 | 0.24 | 1.43 |
-| nllb600_ft | avg4 | ok | 48.14 |  | 0.24 | 98.23 | 0.24 | 1.43 |
-| m2_on_bare | avg | MISSING |  |  |  |  |  |  |
-| m2_on_bare | avg4 | MISSING |  |  |  |  |  |  |
-| m2_on_ft | avg | MISSING |  |  |  |  |  |  |
-| m2_on_ft | avg4 | MISSING |  |  |  |  |  |  |
-| m2_gated | avg | MISSING |  |  |  |  |  |  |
-| m2_gated | avg4 | MISSING |  |  |  |  |  |  |
+| system | lang | status | chrfpp | ssa_comet | degenerate_% | qty_exact_% | qty_preserved_% | qty_wrong_value_% | qty_missing_% |
+|---|---|---|---|---|---|---|---|---|---|
+| zs_2b | avg | ok | 50.38 |  | 0.06 | 98.16 | 98.78 | 0.43 | 0.60 |
+| zs_2b | avg4 | ok | 50.38 |  | 0.06 | 98.16 | 98.78 | 0.43 | 0.60 |
+| m1_mix | avg | ok | 49.25 |  | 0.27 | 98.09 | 98.33 | 0.19 | 0.31 |
+| m1_mix | avg4 | ok | 49.25 |  | 0.27 | 98.09 | 98.33 | 0.19 | 0.31 |
+| nllb600_zs | avg | ok | 46.76 |  | 0.36 | 95.71 | 96.33 | 1.24 | 2.10 |
+| nllb600_zs | avg4 | ok | 46.76 |  | 0.36 | 95.71 | 96.33 | 1.24 | 2.10 |
+| nllb600_ft | avg | ok | 48.14 |  | 0.24 | 98.16 | 98.42 | 0.38 | 1.05 |
+| nllb600_ft | avg4 | ok | 48.14 |  | 0.24 | 98.16 | 98.42 | 0.38 | 1.05 |
+| m2_on_bare | avg | MISSING |  |  |  |  |  |  |  |
+| m2_on_bare | avg4 | MISSING |  |  |  |  |  |  |  |
+| m2_on_ft | avg | MISSING |  |  |  |  |  |  |  |
+| m2_on_ft | avg4 | MISSING |  |  |  |  |  |  |  |
+| m2_gated | avg | MISSING |  |  |  |  |  |  |  |
+| m2_gated | avg4 | MISSING |  |  |  |  |  |  |  |
 
 ## tico19: deltas (avg4)
 
@@ -112,22 +112,22 @@ Two-sided paired bootstrap (resampling documents/articles), Holm over languages;
 
 ## flores200: scores
 
-| system | lang | status | chrfpp | ssa_comet | degenerate_% | qty_digits_% | qty_word_checked_% | qty_absent_% |
-|---|---|---|---|---|---|---|---|---|
-| zs_2b | avg | ok | 47.78 |  | 0.00 | 89.84 | 5.29 | 3.39 |
-| zs_2b | avg4 | ok | 52.14 |  | 0.00 | 97.00 | 0.93 | 1.76 |
-| m1_mix | avg | ok | 48.90 |  | 0.02 | 97.44 | 0.99 | 1.32 |
-| m1_mix | avg4 | ok | 52.88 |  | 0.02 | 98.55 | 0.83 | 0.62 |
-| nllb600_zs | avg | ok | 42.58 |  | 0.63 | 83.64 | 4.55 | 8.68 |
-| nllb600_zs | avg4 | ok | 46.70 |  | 0.40 | 91.74 | 1.34 | 5.89 |
-| nllb600_ft | avg | ok | 46.50 |  | 0.73 | 96.03 | 0.33 | 3.22 |
-| nllb600_ft | avg4 | ok | 50.59 |  | 0.22 | 97.00 | 0.41 | 2.17 |
-| m2_on_bare | avg | MISSING |  |  |  |  |  |  |
-| m2_on_bare | avg4 | MISSING |  |  |  |  |  |  |
-| m2_on_ft | avg | MISSING |  |  |  |  |  |  |
-| m2_on_ft | avg4 | MISSING |  |  |  |  |  |  |
-| m2_gated | avg | MISSING |  |  |  |  |  |  |
-| m2_gated | avg4 | MISSING |  |  |  |  |  |  |
+| system | lang | status | chrfpp | ssa_comet | degenerate_% | qty_exact_% | qty_preserved_% | qty_wrong_value_% | qty_missing_% |
+|---|---|---|---|---|---|---|---|---|---|
+| zs_2b | avg | ok | 47.78 |  | 0.00 | 89.80 | 96.77 | 1.58 | 1.66 |
+| zs_2b | avg4 | ok | 52.14 |  | 0.00 | 97.00 | 98.55 | 0.31 | 1.14 |
+| m1_mix | avg | ok | 48.90 |  | 0.02 | 97.43 | 99.42 | 0.17 | 0.41 |
+| m1_mix | avg4 | ok | 52.88 |  | 0.02 | 98.55 | 99.69 | 0.00 | 0.31 |
+| nllb600_zs | avg | ok | 42.58 |  | 0.63 | 83.57 | 89.88 | 4.06 | 5.48 |
+| nllb600_zs | avg4 | ok | 46.70 |  | 0.40 | 91.70 | 93.68 | 1.24 | 4.77 |
+| nllb600_ft | avg | ok | 46.50 |  | 0.73 | 96.02 | 97.68 | 0.49 | 1.49 |
+| nllb600_ft | avg4 | ok | 50.59 |  | 0.22 | 96.99 | 98.14 | 0.52 | 1.14 |
+| m2_on_bare | avg | MISSING |  |  |  |  |  |  |  |
+| m2_on_bare | avg4 | MISSING |  |  |  |  |  |  |  |
+| m2_on_ft | avg | MISSING |  |  |  |  |  |  |  |
+| m2_on_ft | avg4 | MISSING |  |  |  |  |  |  |  |
+| m2_gated | avg | MISSING |  |  |  |  |  |  |  |
+| m2_gated | avg4 | MISSING |  |  |  |  |  |  |  |
 
 ## flores200: deltas (avg4)
 
