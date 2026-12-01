@@ -1467,6 +1467,138 @@ def comet_scores(srcs, hyps, refs=None, model_name=SSA_COMET_QE, batch_size=32, 
             return json.load(f)
 
 
+# ----------------------------------------------------------------------------- MetricX-24 (report only)
+# CIRCULARITY CAVEAT: TranslatePsy-AfriSLM's synthetic training data was filtered with a z-score average of
+# AfriCOMET-QE, SSA-COMET (ssa-comet-mtl) and MetricX-24 (google/metricx-24-hybrid-xl-v2p6 WITHOUT reference,
+# i.e. QE mode) - TranslatePsy paper, arXiv 2608.18655, sec. 3.2 and footnote 5; MetricX-24 hybrid XL WITH
+# reference was also one of its evaluation metrics (footnote 12) and data-mix choices were made on benchmark
+# results. We run the LARGE hybrid checkpoint (same family and training data, smaller) in REFERENCE mode, so
+# scores may favour zero-shot TranslatePsy. Report-only; never a selection or success criterion.
+METRICX_MODEL = "google/metricx-24-hybrid-large-v2p6-bfloat16"
+METRICX_TOKENIZER = "google/mt5-large"        # mT5 sizes share one SentencePiece vocabulary
+METRICX_REPO = "https://github.com/google-research/metricx.git"
+METRICX_COMMIT = "fc4978eb064670f7cc33e93ea4f52d38396b8ae6"
+METRICX_ENV = "/content/metricx-env"
+
+
+def _env_python(env_dir):
+    for p in (os.path.join(env_dir, "bin", "python"), os.path.join(env_dir, "Scripts", "python.exe")):
+        if os.path.exists(p):
+            return p
+    return os.path.join(env_dir, "bin", "python")
+
+
+def setup_metricx_env(env_dir=METRICX_ENV, python_version="3.11"):
+    """Private env for MetricX-24 (pins transformers 4.30.2) + the metricx code at METRICX_COMMIT."""
+    import subprocess, sys
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "uv"], check=True)
+    if not os.path.exists(_env_python(env_dir)):
+        subprocess.run([sys.executable, "-m", "uv", "venv", env_dir, "--python", python_version], check=True)
+    subprocess.run([sys.executable, "-m", "uv", "pip", "install", "--python", _env_python(env_dir), "transformers==4.30.2",
+                    "sentencepiece==0.1.99", "numpy<2", "protobuf<5", "sacrebleu", "torch"], check=True)
+    repo = os.path.join(env_dir, "metricx")
+    if not os.path.exists(repo):
+        subprocess.run(["git", "clone", "-q", METRICX_REPO, repo], check=True)
+    subprocess.run(["git", "-C", repo, "checkout", "-q", METRICX_COMMIT], check=True)
+    print("MetricX env ready:", env_dir)
+    return env_dir
+
+
+def _metricx_predict_inprocess(data, model_name, tokenizer_name, repo_dir, batch_size, max_len, qe):
+    """Batched version of metricx24/predict.py: same input string, same truncation + EOS removal, padded batches."""
+    import sys
+    import torch
+    import transformers
+    sys.path.insert(0, repo_dir)
+    from metricx24 import models
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    tok = transformers.AutoTokenizer.from_pretrained(tokenizer_name)
+    model = models.MT5ForRegression.from_pretrained(model_name, torch_dtype="auto").to(dev).eval()
+    texts = [f"source: {d['src']} candidate: {d['mt']}" + ("" if qe else f" reference: {d['ref']}") for d in data]
+    ids = [x[:-1] for x in tok(texts, max_length=max_len, truncation=True, padding=False)["input_ids"]]
+    order = sorted(range(len(ids)), key=lambda i: len(ids[i]), reverse=True)
+    out = [None] * len(ids)
+    for k in range(0, len(order), batch_size):
+        b = order[k:k + batch_size]
+        L = max(len(ids[i]) for i in b)
+        x = torch.tensor([ids[i] + [tok.pad_token_id] * (L - len(ids[i])) for i in b], device=dev)
+        m = torch.tensor([[1] * len(ids[i]) + [0] * (L - len(ids[i])) for i in b], device=dev)
+        with torch.no_grad():
+            pred = model(input_ids=x, attention_mask=m).predictions.float().tolist()
+        for i, p in zip(b, pred):
+            out[i] = float(p)
+    return {"system": sum(out) / max(len(out), 1), "segments": out}
+
+
+def metricx_scores(srcs, hyps, refs=None, model_name=METRICX_MODEL, tokenizer=METRICX_TOKENIZER, batch_size=16,
+                   max_len=1536, env_dir=METRICX_ENV):
+    """MetricX-24 scores (0-25, LOWER = better) in the private env; refs=None -> QE mode."""
+    import subprocess, tempfile
+    qe = refs is None
+    data = [{"src": norm(s), "mt": norm(h), "ref": "" if qe else norm(r)}
+            for s, h, r in zip(srcs, hyps, refs if refs is not None else [None] * len(hyps))]
+    with tempfile.TemporaryDirectory() as tmp:
+        fin, fout = os.path.join(tmp, "in.json"), os.path.join(tmp, "out.json")
+        with open(fin, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        proc = subprocess.run([_env_python(env_dir), os.path.abspath(__file__), "--metricx-worker", fin, fout, model_name,
+                               tokenizer, os.path.join(env_dir, "metricx"), str(batch_size), str(max_len), str(int(qe))],
+                              capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise RuntimeError("MetricX worker failed:\n" + proc.stderr[-3000:])
+        with open(fout, encoding="utf-8") as f:
+            return json.load(f)
+
+
+def metricx_for_system(outputs, units_ds, langs, cache_path=None, dataset=None, qe=False, **kw):
+    """MetricX per language for one system (segments in row_id order), cached like comet_for_system:
+    one entry per language, keyed on model, mode, dataset and the exact (id, hypothesis) list."""
+    cache = {}
+    if cache_path and os.path.exists(cache_path):
+        with open(cache_path, encoding="utf-8") as f:
+            cache = json.load(f)
+    U = units_ds.to_list() if hasattr(units_ds, "to_list") else list(units_ds)
+    res = {}
+    for lang in langs:
+        o = sorted([x for x in outputs if _target(x) == lang], key=lambda x: x["row_id"])
+        if not o:
+            continue
+        key = _fingerprint({"model": kw.get("model_name", METRICX_MODEL), "qe": qe, "dataset": dataset,
+                            "outputs": [(x["id"], x["hypothesis"]) for x in o]})
+        if cache.get(lang, {}).get("key") != key:
+            cache[lang] = {"key": key, "scores": metricx_scores(
+                [U[x["row_id"]]["en"] for x in o], [x["hypothesis"] for x in o],
+                None if qe else [U[x["row_id"]][lang] for x in o], **kw)}
+            if cache_path:
+                with open(cache_path, "w", encoding="utf-8") as f:
+                    json.dump(cache, f)
+        res[lang] = cache[lang]["scores"]
+    return res
+
+
+def metricx_report(sets, out_path, cache_dir, systems=("zs_2b", "m1_mix", "nllb600_zs", "nllb600_ft"), **kw):
+    """Mean MetricX-24 (reference mode; lower = better) per dataset x system x language (+ avg, avg4) for the
+    sets of pdata.m2_report_sets(); report-only (see the circularity caveat above). Writes out_path (CSV)."""
+    import pandas as pd
+    rows = []
+    for ds, S in sets.items():
+        for s in systems:
+            p = S["outputs"].get(s)
+            if not p or not os.path.exists(p):
+                continue
+            res = metricx_for_system(load_outputs(p), S["units"], S["langs"],
+                                     cache_path=os.path.join(cache_dir, f"metricx_{ds}_{s}.json"), dataset=ds, **kw)
+            per = {l: sum(v["segments"]) / len(v["segments"]) for l, v in res.items()}
+            for l, v in per.items():
+                rows.append({"dataset": ds, "system": s, "lang": l, "metricx": round(v, 3), "n": len(res[l]["segments"])})
+            rows.append({"dataset": ds, "system": s, "lang": "avg", "metricx": round(sum(per.values()) / len(per), 3)})
+            l4 = [per[l] for l in REPORT_L4 if l in per]
+            rows.append({"dataset": ds, "system": s, "lang": "avg4", "metricx": round(sum(l4) / len(l4), 3)})
+    df = pd.DataFrame(rows).assign(model=kw.get("model_name", METRICX_MODEL), mode="reference", note="lower is better; report only")
+    df.to_csv(out_path, index=False)
+    return df
+
+
 def _fingerprint(obj):
     return hashlib.sha1(json.dumps(obj, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
@@ -2108,12 +2240,13 @@ def load_m2_selection_rule(path=M2_SELECTION_FILE):
         return json.load(f)
 
 
-def tico_dev_scores(outputs, units_ds, split, langs=("am", "ha", "sw", "zu")):
+def tico_dev_scores(outputs, units_ds, split, langs=("am", "ha", "sw", "zu"), exclude_rows=()):
     """
     Dev chrF++ on TICO-19 DEV, mirroring dev_scores: corpus chrF++ per language with norm() (NFC +
     whitespace) on hypotheses and references; 'avg' = macro average over langs (the M2 gate metric).
     units_ds = pdata.load_tico19(split="dev")[0]. split must be "dev": the TICO-19 test split is never
-    used for selection (raises otherwise).
+    used for selection (raises otherwise). exclude_rows: TICO-19 dev row_ids left out of the selection set
+    (exact source overlap with TICO-19 test, AFRIDOC train or FLORES devtest; see m2_selection.json).
     """
     if split != "dev":
         raise ValueError("TICO-19 test must never be used for selection: tico_dev_scores needs split='dev'")
@@ -2121,13 +2254,15 @@ def tico_dev_scores(outputs, units_ds, split, langs=("am", "ha", "sw", "zu")):
     U = units_ds.to_list() if hasattr(units_ds, "to_list") else list(units_ds)
     res = {}
     for lang in langs:
-        o = sorted([x for x in outputs if _target(x) == lang], key=lambda x: x["row_id"])
+        excl = set(exclude_rows)
+        o = sorted([x for x in outputs if _target(x) == lang and x["row_id"] not in excl], key=lambda x: x["row_id"])
         if not o:
             raise ValueError(f"no {lang} outputs")
         res[lang] = round(m.corpus_score([norm(x["hypothesis"]) for x in o],
                                          [[norm(U[x["row_id"]][lang]) for x in o]]).score, 2)
     res["avg"] = round(sum(res[l] for l in langs) / len(langs), 2)
-    res["n"] = sum(1 for x in outputs if _target(x) in langs)
+    res["n"] = sum(1 for x in outputs if _target(x) in langs and x["row_id"] not in set(exclude_rows))
+    res["excluded_rows"] = len(set(exclude_rows))
     return res
 
 
@@ -2156,6 +2291,13 @@ def select_m2_checkpoint(checkpoints, draft_gate_score, rule=None):
         chosen = t.sort_values(["gate", "chrfpp"], ascending=False, kind="stable").index[0]
         flagged = True
     t["chosen"] = t.index == chosen
+    # the checkpoint the AFRIDOC criterion alone would pick (no TICO gate) - reported, never picked silently
+    best_all = t["ssa_comet"].max()
+    afr = t[t["ssa_comet"] >= best_all - tol - 1e-12].sort_values(["chrfpp", "ssa_comet"], ascending=False, kind="stable").index[0]
+    t["afridoc_only_choice"] = t.index == afr
+    if afr != chosen:
+        print(f"[selection] AFRIDOC-only winner {afr} is NOT chosen: TICO-19 dev gate "
+              f"{'failed' if not t.loc[afr, 'passes_gate'] else 'passed'} (gate {t.loc[afr, 'gate']} vs draft {draft_gate_score})")
     return chosen, flagged, t.reset_index()
 
 
@@ -2356,10 +2498,11 @@ DRAFT_CHECKS = tuple(c for c in GATE_CHECKS if c != "wrong_lang")     # rule che
 
 
 def draft_records(outputs, pairs, split, draft_system, positions, draft_model, draft_model_fold=None,
-                  folds=None, shared=None):
+                  folds=None, shared=None, dataset="afridoc"):
     """
     Draft records for the post-editor (one per sentence x target language x draft system):
-    id, row_id, doc_id, position_in_doc, split, fold, trg, source, draft, reference, draft_system,
+    id ({dataset}-{split}-sent-{row_id}-en-{lang}), dataset, row_id, doc_id, position_in_doc, split, fold, trg,
+    source, draft, reference, draft_system,
     draft_model, draft_model_fold, hit_limit, degenerate, checks_failed (rule checks, no LID),
     quantities_missing, chrfpp (sentence chrF++), identical, shared_across_folds.
     outputs  : generate_nllb outputs (row_id = index in the raw split)
@@ -2377,7 +2520,8 @@ def draft_records(outputs, pairs, split, draft_system, positions, draft_model, d
                 continue
             d, h = o["hypothesis"], norm(o["hypothesis"])
             doc, pos = positions[row]
-            recs.append({"id": f"{split}-sent-{row}-en-{lang}", "row_id": row, "doc_id": doc, "position_in_doc": pos,
+            recs.append({"id": f"{dataset}-{split}-sent-{row}-en-{lang}", "dataset": dataset, "row_id": row,
+                         "doc_id": doc, "position_in_doc": pos,
                          "split": split, "fold": folds["row_fold"][row] if folds else None, "trg": lang,
                          "source": src, "draft": d, "reference": ref, "draft_system": draft_system,
                          "draft_model": draft_model, "draft_model_fold": draft_model_fold,
@@ -2471,6 +2615,44 @@ def draft_reference_closeness(records, threshold=80.0, langs=LANGS):
                          f"draft_ref_chrfpp_ge_{int(threshold)}_%": round(100 * (x.chrfpp >= threshold).mean(), 2),
                          "identical_%": round(100 * x.identical.mean(), 2),
                          "draft_ref_chrfpp_median": round(float(x.chrfpp.median()), 2)})
+    return pd.DataFrame(rows)
+
+
+def draft_number_audit(records_by_file, cls="quantity", langs=LANGS):
+    """
+    Number audit of draft sets (report; train / AFRIDOC-validation / TICO-dev drafts may inform Step 4 data and
+    gate design, test-set drafts are report-only): per file and language preserved_%, wrong_value_%,
+    missing_%, truncated_% of source quantities in the drafts, and the same for the references (baseline).
+    """
+    import pandas as pd
+    rows = []
+    for name, recs in records_by_file.items():
+        for lang in [l for l in langs if any(r["trg"] == l for r in recs)] + ["all"]:
+            x = [r for r in recs if lang == "all" or r["trg"] == lang]
+            st, ref = Counter(), Counter()
+            for r in x:
+                st.update(a["status"] for a in align_numbers(r["source"], r["draft"], r["trg"], r["hit_limit"])[0] if a["cls"] == cls)
+                ref.update(a["status"] for a in align_numbers(r["source"], r["reference"], r["trg"])[0] if a["cls"] == cls)
+            n, nr = max(sum(st.values()), 1), max(sum(ref.values()), 1)
+            pc = lambda c, k, d: round(100 * sum(c[s] for s in k) / d, 2)
+            rows.append({"file": name, "lang": lang, "numbers": sum(st.values()),
+                         "preserved_%": pc(st, PRESERVED_STATUSES, n), "wrong_value_%": pc(st, ("wrong_value",), n),
+                         "missing_%": pc(st, ("missing",), n), "truncated_%": pc(st, ("truncated",), n),
+                         "ref_preserved_%": pc(ref, PRESERVED_STATUSES, nr), "ref_wrong_value_%": pc(ref, ("wrong_value",), nr),
+                         "ref_missing_%": pc(ref, ("missing",), nr)})
+    return pd.DataFrame(rows)
+
+
+def identical_output_rate(new, ref, langs=LANGS):
+    """Share of outputs identical (exact string) between two generation runs of the same model and settings,
+    per language (+ all) - e.g. A100 vs L4 GPU non-determinism, for the appendix."""
+    import pandas as pd
+    R = {o["id"]: o["hypothesis"] for o in ref}
+    rows = []
+    for lang in [l for l in langs if any(_target(o) == lang for o in new)] + ["all"]:
+        x = [o for o in new if (lang == "all" or _target(o) == lang) and o["id"] in R]
+        same = sum(o["hypothesis"] == R[o["id"]] for o in x)
+        rows.append({"lang": lang, "n": len(x), "identical": same, "identical_%": round(100 * same / max(len(x), 1), 2)})
     return pd.DataFrame(rows)
 
 
@@ -2839,5 +3021,12 @@ if __name__ == "__main__":
         with open(fin, encoding="utf-8") as f:
             data = json.load(f)
         result = _comet_predict_inprocess(data, model_name, int(bs), int(gpus))
+        with open(fout, "w", encoding="utf-8") as f:
+            json.dump(result, f)
+    elif len(sys.argv) > 1 and sys.argv[1] == "--metricx-worker":
+        _, _, fin, fout, model_name, tok_name, repo_dir, bs, max_len, qe = sys.argv
+        with open(fin, encoding="utf-8") as f:
+            data = json.load(f)
+        result = _metricx_predict_inprocess(data, model_name, tok_name, repo_dir, int(bs), int(max_len), bool(int(qe)))
         with open(fout, "w", encoding="utf-8") as f:
             json.dump(result, f)

@@ -389,6 +389,21 @@ def overlap_report(units, splits=("train", "validation", "test"), config="health
   return out
 
 
+def source_overlap(units, others):
+  """
+  Exact source overlap (English, lower-cased, NFC, whitespace-normalised): {name: sorted row_ids of `units`
+  whose English sentence also occurs in others[name]} for others = {name: dataset or list of English strings}.
+  Used to exclude TICO-19 dev rows from the M2 selection set (vs TICO-19 test, AFRIDOC train, FLORES devtest).
+  """
+  key = lambda s: " ".join(unicodedata.normalize("NFC", s or "").lower().split())
+  mine = [key(s) for s in units["en"]]
+  out = {}
+  for name, other in others.items():
+    seen = {key(s) for s in (other["en"] if hasattr(other, "column_names") or isinstance(other, dict) else other)}
+    out[name] = [i for i, t in enumerate(mine) if t and t in seen]
+  return out
+
+
 def extra_pairs_and_positions(units, langs):
   """
   For a sentence-level test set from load_tico19 / load_flores: ({lang: dataset(row_id, en, lang) with
