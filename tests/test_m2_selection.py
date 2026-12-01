@@ -12,6 +12,7 @@ def ck(name, gate, chrfpp, comet):
 def test_rule_file_is_the_agreed_rule():
     r = ev.load_m2_selection_rule()
     assert r["gate"]["split"] == "dev" and r["gate"]["langs"] == ["am", "ha", "sw", "zu"]
+    assert r["rule_version"] == "m2-selection-v2" and r["amendments"][0]["decided_before_any_m2_output"]
     assert r["gate"]["comparison"] == ">=" and r["primary"]["comet_tol"] == 0.005
     assert "tico19 test" in r["never_used_for_selection"]
 
@@ -44,3 +45,18 @@ def test_tico_dev_scores_normalises_and_refuses_test():
     assert s["avg"] == 100.0 and s["n"] == 8
     with pytest.raises(ValueError):
         ev.tico_dev_scores(outs, units, split="test")
+
+
+def test_afridoc_only_winner_is_reported_not_picked(capsys):
+    cks = [ck("c1", 49.0, 60.0, 0.600), ck("c2", 50.5, 57.0, 0.598)]
+    chosen, flagged, t = ev.select_m2_checkpoint(cks, DRAFT)
+    t = t.set_index("name")
+    assert chosen == "c2" and bool(t.loc["c1", "afridoc_only_choice"]) and not t.loc["c1", "passes_gate"]
+    assert "AFRIDOC-only winner c1 is NOT chosen" in capsys.readouterr().out
+
+
+def test_tico_dev_exclusions():
+    units = [{"row_id": i, "en": "x", "am": a, "ha": a, "sw": a, "zu": a} for i, a in enumerate(["sawa kabisa", "habari yako"])]
+    outs = [{"row_id": 0, "trg": l, "hypothesis": "sawa kabisa"} for l in ("am", "ha", "sw", "zu")] +            [{"row_id": 1, "trg": l, "hypothesis": "zzz"} for l in ("am", "ha", "sw", "zu")]
+    s = ev.tico_dev_scores(outs, units, split="dev", exclude_rows=[1])
+    assert s["avg"] == 100.0 and s["n"] == 4 and s["excluded_rows"] == 1

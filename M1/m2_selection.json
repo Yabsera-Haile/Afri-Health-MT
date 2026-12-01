@@ -1,16 +1,22 @@
 {
-  "rule_version": "m2-selection-v1",
+  "rule_version": "m2-selection-v2",
   "fixed_before_any_m2_training": true,
   "description": "M2 checkpoint selection. (1) Gate: keep checkpoints whose TICO-19 DEV chrF++ (corpus chrF++ per language, NFC/whitespace-normalised as dev_scores, macro-averaged over am/ha/sw/zu) is at least that of the NLLB-ft draft they edit (the same draft file, same sentences). (2) Among the kept checkpoints, the nllb600_ft criterion on AFRIDOC-MT validation: checkpoints whose SSA-COMET is within comet_tol of the best kept checkpoint, then the highest chrF++. (3) If no checkpoint passes the gate: the highest TICO-19 dev chrF++, flagged. TICO-19 TEST is never used for any selection decision.",
   "gate": {
     "dataset": "tico19",
     "split": "dev",
     "revision": "55d70dc0b1d1d0b2151c5e22815d823fedac3f2f",
-    "langs": ["am", "ha", "sw", "zu"],
+    "langs": [
+      "am",
+      "ha",
+      "sw",
+      "zu"
+    ],
     "metric": "chrfpp",
     "average": "macro over langs",
     "baseline": "NLLB-ft draft (nllb600-ft-v1) chrF++ on the same TICO-19 dev sentences",
-    "comparison": ">="
+    "comparison": ">=",
+    "exclusions": "outputs/m2_selection_exclusions.json (excluded_rows; empty as of 2026-12-01)"
   },
   "primary": {
     "dataset": "afridoc",
@@ -22,5 +28,22 @@
     "same_as": "nllb600_ft selection (evaluate.select_checkpoint)"
   },
   "fallback": "highest gate metric (TICO-19 dev chrF++), flagged",
-  "never_used_for_selection": ["tico19 test", "flores200 devtest", "afridoc test"]
+  "never_used_for_selection": [
+    "tico19 test",
+    "flores200 devtest",
+    "afridoc test"
+  ],
+  "amendments": [
+    {
+      "version": "m2-selection-v2",
+      "date": "2026-12-01",
+      "decided_before_any_m2_output": true,
+      "changes": [
+        "Selection set hygiene: TICO-19 dev rows whose English source exactly matches (lower-cased, NFC, whitespace-normalised) a sentence of TICO-19 test, AFRIDOC-MT health train or FLORES-200 devtest are excluded from the gate metric (outputs/m2_selection_exclusions.json). Checked 2026-12-01: 0 overlapping rows, so the exclusion list is empty.",
+        "Reporting: the checkpoint the AFRIDOC validation criterion alone would choose is always reported (column afridoc_only_choice) and flagged when it fails the TICO-19 dev gate; it is never picked silently."
+      ],
+      "why": "Fine-tuning on AFRIDOC-MT mostly teaches its reference style (side track: zero-shot TranslatePsy beats M1 and NLLB-ft on TICO-19), so selection must not reward AFRIDOC style alone and the selection set must not overlap evaluation or training text.",
+      "unchanged": "gate (TICO-19 dev chrF++ avg am/ha/sw/zu >= the edited NLLB-ft draft), primary criterion (AFRIDOC validation chrF++ among checkpoints within 0.005 SSA-COMET of the best), flagged fallback"
+    }
+  ]
 }

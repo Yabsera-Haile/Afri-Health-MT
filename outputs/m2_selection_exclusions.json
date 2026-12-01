@@ -1,0 +1,12 @@
+{
+ "selection_set": "tico19 dev (gmnlp/tico19 @ 55d70dc)",
+ "rule": "exact English source overlap (lower-cased, NFC, whitespace-normalised)",
+ "overlap_rows": {
+  "tico19_test": [],
+  "afridoc_train": [],
+  "flores200_devtest": []
+ },
+ "excluded_rows": [],
+ "n_excluded": 0,
+ "n_dev": 971
+}
