@@ -13,5 +13,8 @@ English → Amharic / Hausa / Swahili / Yorùbá / Zulu health machine translati
 | FLORES-200 (`facebook/flores`, revision `71abf77`) | general-domain test (devtest) | CC BY-SA 4.0, gated on the Hub | **never**: only ids, system outputs and aggregates |
 | OpenWHO (`raphaelmerx/openwho`) | not used (too few sentences for our languages) | CC BY-NC 4.0 | – |
 
-Number-word lexicons (`M1/number_words.json`) are compiled from grammar references and are **unverified**
-until checked by native speakers (`outputs/number_audit/`).
+Number-word lexicons (`M1/number_words.json`) were written by the assistant (Claude) from general knowledge of each
+language's number system; they were **not** checked against the grammar references named in the file or by native
+speakers, and are marked `verified: false` until checked (`outputs/number_audit/`). Candidate number words mined from
+AFRIDOC-MT health train (pairs with one source quantity and no digit in the reference) are in
+`outputs/number_audit/mined_number_words_<lang>.csv` for verification only.

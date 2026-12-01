@@ -1,7 +1,7 @@
 {
- "_about": "Number-word lexicons for evaluate.number_forms (is a source number kept as digits, written as words, or absent?). Each language: 'sets' of value -> forms, 'rules' that compose forms (op add/sub/mul; {a}/{b} = forms of the two operands; a constant operand has an empty form), 'helper_sets' used only inside rules, 'weak' forms/sets (ambiguous words: they can confirm a value but never count as unchecked number-word evidence), 'markers' (number words whose value is not resolved -> 'word, value unchecked'), 'noprefix' forms, matching 'prefix'/'suffix' regexes, 'normalize' options and 'exclude' contexts (percent constructions). Forms are compiled from standard grammar descriptions and NOT yet checked by native speakers: see outputs/number_audit.csv. Every target-language lexicon is 'verified': false until checked by native speakers; 'scales' (million/billion, Swahili laki) combine with adjacent digits ('2 million', 'milioni 2'); 'half' = 0.5; 'percent_words' are unit words, not numbers. English ('en') is used for source number words. Known gaps: Roman numerals, idioms ('ground zero').",
+ "_about": "Number-word lexicons for evaluate.number_forms (is a source number kept as digits, written as words, or absent?). Each language: 'sets' of value -> forms, 'rules' that compose forms (op add/sub/mul; {a}/{b} = forms of the two operands; a constant operand has an empty form), 'helper_sets' used only inside rules, 'weak' forms/sets (ambiguous words: they can confirm a value but never count as unchecked number-word evidence), 'markers' (number words whose value is not resolved -> 'word, value unchecked'), 'noprefix' forms, matching 'prefix'/'suffix' regexes, 'normalize' options and 'exclude' contexts (percent constructions). Forms were written by the assistant (Claude) from general knowledge, NOT checked against grammar references or by native speakers: see outputs/number_audit.csv. Every target-language lexicon is 'verified': false until checked by native speakers; 'scales' (million/billion, Swahili laki) combine with adjacent digits ('2 million', 'milioni 2'); 'half' = 0.5; 'percent_words' are unit words, not numbers. English ('en') is used for source number words. Known gaps: Roman numerals, idioms ('ground zero').",
  "am": {
-  "source": "Standard Amharic cardinal and ordinal numerals (e.g. Leslau, Reference Grammar of Amharic, 1995, ch. 'Numerals'; Wiktionary 'Amharic numbers'). Homophone letters are folded (ሠ->ሰ, ሐ/ኀ->ሀ, ዐ->አ, ፀ->ጸ, ሃ->ሀ, ኣ->አ), so one spelling per word suffices. Ethiopic numerals (፲፬) are handled as digits elsewhere.",
+  "source": "PROVENANCE: written by the assistant (Claude) from general knowledge of the language's number system; NOT checked against the cited references or by a native speaker. The references are where such forms are documented and should be used for verification. Standard Amharic cardinal and ordinal numerals (documented in e.g. Leslau, Reference Grammar of Amharic, 1995, ch. 'Numerals'; Wiktionary 'Amharic numbers'). Homophone letters are folded (ሠ->ሰ, ሐ/ኀ->ሀ, ዐ->አ, ፀ->ጸ, ሃ->ሀ, ኣ->አ), so one spelling per word suffices. Ethiopic numerals (፲፬) are handled as digits elsewhere.",
   "normalize": {
    "ethiopic_fold": true
   },
@@ -286,7 +286,7 @@
   ]
  },
  "ha": {
-  "source": "Standard Hausa numerals (e.g. Newman, The Hausa Language, 2000, ch. 'Numerals'; Jaggar, Hausa, 2001). Hooked letters and apostrophes are folded (ɗ->d, ƙ->k, ɓ->b, ƴ->y; ' removed), so 'arba'in'/'arbain' and 'ɗari'/'dari' match. Includes subtractive 'X babu ɗaya/biyu' (e.g. ashirin babu biyu = 18).",
+  "source": "PROVENANCE: written by the assistant (Claude) from general knowledge of the language's number system; NOT checked against the cited references or by a native speaker. The references are where such forms are documented and should be used for verification. Standard Hausa numerals (documented in e.g. Newman, The Hausa Language, 2000, ch. 'Numerals'; Jaggar, Hausa, 2001). Hooked letters and apostrophes are folded (ɗ->d, ƙ->k, ɓ->b, ƴ->y; ' removed), so 'arba'in'/'arbain' and 'ɗari'/'dari' match. Includes subtractive 'X babu ɗaya/biyu' (documented in e.g. ashirin babu biyu = 18).",
   "normalize": {
    "fold": {
     "ɗ": "d",
@@ -567,7 +567,7 @@
   ]
  },
  "sw": {
-  "source": "Standard Swahili numerals (e.g. Ashton, Swahili Grammar, 1944; Wiktionary 'Swahili numbers'). Numbers 1-5 and 8 agree with the noun class; the common class prefixes (wa-, mi-, ma-, vi-, m-) are listed as forms.",
+  "source": "PROVENANCE: written by the assistant (Claude) from general knowledge of the language's number system; NOT checked against the cited references or by a native speaker. The references are where such forms are documented and should be used for verification. Standard Swahili numerals (documented in e.g. Ashton, Swahili Grammar, 1944; Wiktionary 'Swahili numbers'). Numbers 1-5 and 8 agree with the noun class; the common class prefixes (wa-, mi-, ma-, vi-, m-) are listed as forms.",
   "normalize": {},
   "prefix": "",
   "suffix": "",
@@ -800,7 +800,7 @@
   ]
  },
  "yo": {
-  "source": "Standard Yoruba numerals (vigesimal, with additive -lé- and subtractive -dín- forms, e.g. méjìdínlọ́gọ́rin = 80-2 = 78; Abraham, Dictionary of Modern Yoruba, 1958; Ekundayo 1977, 'Vigesimal numeral derivational morphology: Yoruba grammatical competence epitomized'). Tone marks (grave/acute/macron) and hyphens are removed before matching (under-dots are kept); this makes some words ambiguous (ogún 20 / ogun war, ìgbà time / igba 200, àrùn disease / àrún 5), which are listed as weak.",
+  "source": "PROVENANCE: written by the assistant (Claude) from general knowledge of the language's number system; NOT checked against the cited references or by a native speaker. The references are where such forms are documented and should be used for verification. Standard Yoruba numerals (vigesimal, with additive -lé- and subtractive -dín- forms, e.g. méjìdínlọ́gọ́rin = 80-2 = 78; Abraham, Dictionary of Modern Yoruba, 1958; Ekundayo 1977, 'Vigesimal numeral derivational morphology: Yoruba grammatical competence epitomized'). Tone marks (grave/acute/macron) and hyphens are removed before matching (under-dots are kept); this makes some words ambiguous (ogún 20 / ogun war, ìgbà time / igba 200, àrùn disease / àrún 5), which are listed as weak.",
   "normalize": {
    "strip_marks": [
     "0300",
@@ -1146,7 +1146,7 @@
   "ordinal_note": "Ordinals: k- replaces the m- of the cardinal (mẹ́rìndínlógún 16 -> kẹrìndínlógún 16th), generated from every m- form; ìkíní/èkíní (first) listed."
  },
  "zu": {
-  "source": "Standard Zulu numerals (e.g. Doke, Textbook of Zulu Grammar, 1927/1992; Poulos & Msimang, A Linguistic Analysis of Zulu, 1998). Numbers 1-5 agree with the noun class, so stems are matched at the END of a word with any prefix (ababili, amabili, ezimbili); tens/hundreds/thousands use the plural nouns amashumi/amakhulu/izinkulungwane + an agreeing unit, and 11-19 'ishumi na-'.",
+  "source": "PROVENANCE: written by the assistant (Claude) from general knowledge of the language's number system; NOT checked against the cited references or by a native speaker. The references are where such forms are documented and should be used for verification. Standard Zulu numerals (documented in e.g. Doke, Textbook of Zulu Grammar, 1927/1992; Poulos & Msimang, A Linguistic Analysis of Zulu, 1998). Numbers 1-5 agree with the noun class, so stems are matched at the END of a word with any prefix (ababili, amabili, ezimbili); tens/hundreds/thousands use the plural nouns amashumi/amakhulu/izinkulungwane + an agreeing unit, and 11-19 'ishumi na-'.",
   "normalize": {},
   "prefix": "[a-z]*?",
   "suffix": "",
