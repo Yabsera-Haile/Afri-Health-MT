@@ -430,6 +430,39 @@ def m2_report_sets(outputs_dir="outputs", m2_outputs=None):
   return sets
 
 
+def number_audit_sets(outputs_dir="outputs", step2_drafts=None):
+  """
+  Every saved output for evaluate.run_number_audit, with document groups for resampling:
+  AFRIDOC sentences (4 systems) and chunks (zero-shot, M1), TICO-19 test, FLORES-200 devtest (4 systems),
+  Step 1 validation (bare NLLB, NLLB-ft epoch 5; references restricted to the translated rows).
+  step2_drafts = {dataset name: {system: path}} adds the Step 2 drafts once they exist.
+  """
+  import os
+  import evaluate as ev
+  base = ["zs_2b", "m1_mix", "nllb600_zs", "nllb600_ft"]
+  p = lambda sub, names, suffix="_sent": {s: os.path.join(outputs_dir, sub, f"{s}{suffix}.jsonl") for s in names}
+  sent, sent_docs = ev.load_eval_splits("sent")
+  chunk, chunk_docs = ev.load_eval_splits("chunk")
+  val, val_docs = ev.load_eval_splits("sent", split="validation")
+  tico, _ = load_tico19()
+  flores, _ = load_flores()
+  sets = {
+    "afridoc_sent": {"units": sent, "langs": list(ev.LANGS), "outputs": p("", base),
+                     "groups": ev.map_rows_to_docs(sent["en"], sent_docs["en"])},
+    "afridoc_chunk": {"units": chunk, "langs": list(ev.LANGS), "outputs": p("", ["zs_2b", "m1_mix"], "_chunk"),
+                      "groups": ev.map_rows_to_docs(chunk["en"], chunk_docs["en"])},
+    "tico19": {"units": tico, "langs": ["am", "ha", "sw", "zu"], "outputs": p("tico19", base), "groups": list(tico["doc"])},
+    "flores200": {"units": flores, "langs": list(ev.LANGS), "outputs": p("flores200", base), "groups": list(flores["doc"])},
+    "afridoc_validation": {"units": val, "langs": list(ev.LANGS), "reference_rows_from_outputs": True,
+                           "outputs": {"nllb600_zs": os.path.join(outputs_dir, "dev_nllb600_zs.jsonl"),
+                                       "nllb600_ft": os.path.join(outputs_dir, "dev_nllb600_ft_checkpoint-2750.jsonl")},
+                           "groups": ev.map_rows_to_docs(val["en"], val_docs["en"])},
+  }
+  for name, d in (step2_drafts or {}).items():
+    sets[name] = d
+  return sets
+
+
 def extra_row_ids(units, langs):
   """{lang: row_ids with a non-empty source and reference} -> generate only these."""
   return {l: [i for i, (s, t) in enumerate(zip(units["en"], units[l])) if s and t] for l in langs}

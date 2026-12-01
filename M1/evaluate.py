@@ -534,7 +534,7 @@ def number_lexicon(lang):
     """{normalised form: (value or None, weak, noprefix)} for a language, expanded from the config's
     sets and composition rules. A form that maps to two different values becomes a marker (None)."""
     cfg = _nw_config()[lang]
-    sets = {name: {int(v): list(f) for v, f in d.items()} for name, d in cfg["sets"].items()}
+    sets = {name: {_num_value(v): list(f) for v, f in d.items()} for name, d in cfg["sets"].items()}
     for r in cfg.get("rules", []):
         A = _nw_operand(sets, r["a"], r.get("a_values"))
         B = _nw_operand(sets, r["b"], r.get("b_values"), r.get("b_max"))
@@ -543,6 +543,13 @@ def number_lexicon(lang):
             for b, fb in B.items():
                 v = {"add": a + b, "sub": a - b, "mul": a * b}[r["op"]]
                 store.setdefault(v, []).extend(r["template"].format(a=x, b=y).strip() for x in fa for y in fb)
+    if cfg.get("ordinal_k_prefix"):        # Yoruba ordinals: k- for the m- of every cardinal form (kẹrìndínlógún = 16th)
+        ords = sets.setdefault("ordinals", {})
+        for name, d in list(sets.items()):
+            if name in set(cfg.get("helper_sets", [])) or name == "ordinals":
+                continue
+            for v, forms in d.items():
+                ords.setdefault(v, []).extend("k" + f[1:] for f in forms if f.startswith("m"))
     helper, weak_sets = set(cfg.get("helper_sets", [])), set(cfg.get("weak_sets", []))
     weak = {_nw_form(f, lang) for f in cfg.get("weak", [])}
     noprefix = {_nw_form(f, lang) for f in cfg.get("noprefix", [])}
@@ -622,6 +629,8 @@ def _num_value(v):
 
 def number_forms(src, hyp, lang, cls="quantity"):
     """
+    SUPERSEDED by the full number audit (extract_numbers / align_numbers / number_audit_details);
+    kept so the S1 outputs stay reproducible.
     Every source number (of class cls; None = all) labelled in hyp as
       digits         - the value appears as digits (as in numbers_kept),
       word_checked   - a number word with exactly this value (lexicon value check),
@@ -657,6 +666,8 @@ def number_forms(src, hyp, lang, cls="quantity"):
 
 def numbers_by_form_table(systems, units_ds, langs=LANGS, cls="quantity", dataset=None, reference=True):
     """
+    SUPERSEDED by the full number audit (extract_numbers / align_numbers / number_audit_details);
+    kept so the S1 outputs stay reproducible.
     Number-level shares of source numbers (class cls) per system and language: digits_%, word_checked_%,
     word_unchecked_%, absent_%, plus segment-level kept_digits_% (= numbers_kept) and
     kept_digits_or_words_% (every number as digits or a value-checked word). systems: {name: outputs};
@@ -694,6 +705,8 @@ def numbers_by_form_table(systems, units_ds, langs=LANGS, cls="quantity", datase
 
 def number_audit(sets, n_per_lang=50, seed=42, cls="quantity", a="zs_2b", b="m1_mix"):
     """
+    SUPERSEDED by the full number audit (extract_numbers / align_numbers / number_audit_details);
+    kept so the S1 outputs stay reproducible.
     Audit sample for number_forms: source numbers where systems a and b get DIFFERENT labels, n_per_lang per
     language, stratified over a's label (digits / word / absent; shortfalls filled from the other strata).
     sets: {set name: (units_ds, {a: outputs, b: outputs}, langs, full_text)}; full_text=False (FLORES, gated)
@@ -732,6 +745,546 @@ def number_audit(sets, n_per_lang=50, seed=42, cls="quantity", a="zs_2b", b="m1_
         rng.shuffle(rest)
         rows += pick + rest[:n_per_lang - len(pick)]
     return pd.DataFrame(rows)
+
+
+# ----------------------------------------------------------------------------- full number audit
+# Separates (a) real errors (wrong value, dropped) from (b) valid renderings that the digit-only check
+# misses (format variants, Ethiopic numerals, number words, scale words, Ethiopian-calendar years) and
+# (c) extractor errors (audit sample + score_number_audit). numbers_kept / quantities_kept_% are unchanged.
+AUDIT_STATUSES = ("exact", "format_variant", "ethiopic", "word_form", "scale_variant", "calendar_converted",
+                  "truncated", "wrong_value", "missing")
+PRESERVED_STATUSES = AUDIT_STATUSES[:6]
+ERROR_STATUSES = ("truncated", "wrong_value", "missing")
+_SCALE_VALUES = (100_000, 1_000_000, 1_000_000_000)
+_RANGE_GAP = re.compile(r"\s?(?:[-–—]|to)\s?")
+
+
+class _NumberWords(dict):
+    """NUMBER_WORDS[lang] -> {form: {"value", "weak", "verified"}} from M1/number_words.json (lazy)."""
+    def __missing__(self, lang):
+        cfg = _nw_config()[lang]
+        v = bool(cfg.get("verified", False))
+        self[lang] = {f: {"value": val, "weak": w, "verified": v} for f, (val, w, _) in number_lexicon(lang).items()}
+        return self[lang]
+
+
+NUMBER_WORDS = _NumberWords()
+
+
+def _close(a, b):
+    return a is not None and b is not None and abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
+
+
+@lru_cache(maxsize=None)
+def _scale_forms(lang):
+    sets = _nw_config()[lang]["sets"]
+    return {_nw_form(f, lang) for v, fs in sets.get("scales", {}).items() for f in fs}
+
+
+def extract_numbers(text, lang, source=False):
+    """
+    Every number mention in a text: [{surface, value, alt (scaled value or None), canon (digit string or None),
+    form (digit / ethiopic / word / scale_combo), cls, unit, start, end, weak, range_id}] in text order.
+      digits     - '1,000' / '1.000' / '1 000' -> 1000; '2,5' -> 2.5 (decimal comma); other scripts' digits
+      ethiopic   - ፲፬ -> 14
+      word       - lexicon number words (NUMBER_WORDS[lang]); weak = ambiguous word
+      scale_combo- a digit next to a scale word: '2 million', 'milioni 2', '2 ሚሊዮን' (value 2, alt 2e6)
+    Ranges ('10-15', '10–15', '10 to 15', '2024-25' -> 2025) give one mention per end with a shared range_id.
+    cls: source=True -> identifier / year / quantity as in source_numbers, and source_word for number words;
+         outputs -> year (1900-2099 integer without a unit) or quantity.
+    """
+    raw = text or ""
+    # other scripts' digits -> ASCII, one char each (positions unchanged); Ethiopic numerals stay for _ETH_NUM
+    t = "".join(str(unicodedata.digit(c)) if c.isdigit() and not c.isascii() and not "፩" <= c <= "፼" else c
+                for c in raw)
+    ments, taken = [], []
+
+    def add(s, e, value, canon, form):
+        if any(s < te and ts < e for ts, te in taken):
+            return
+        taken.append((s, e))
+        ments.append({"surface": raw[s:e], "value": value, "alt": None, "canon": canon, "form": form,
+                      "start": s, "end": e, "weak": False, "range_id": None})
+
+    for m in _ETH_NUM.finditer(t):
+        add(m.start(), m.end(), float(ethiopic_to_int(m.group())), None, "ethiopic")
+    for m in _SPACED_THOUSANDS.finditer(t):
+        c = re.sub(r"[    ]", "", m.group())
+        add(m.start(), m.end(), float(c), c, "digit")
+    for m in _NUM.finditer(t):
+        c = _canon_number(m.group())
+        try:
+            add(m.start(), m.end(), float(c), c, "digit")
+        except ValueError:
+            pass
+    for w in number_words_in(raw, lang) if lang in _nw_config() else []:
+        if any(w["start"] < te and ts < w["end"] for ts, te in taken):
+            continue
+        taken.append((w["start"], w["end"]))
+        ments.append({"surface": w["span"], "value": None if w["value"] is None else float(w["value"]), "alt": None,
+                      "canon": None, "form": "word", "start": w["start"], "end": w["end"], "weak": w["weak"], "range_id": None})
+    ments.sort(key=lambda x: x["start"])
+    # scale combos: digit + adjacent scale word (either order, only spaces between)
+    scales = _scale_forms(lang) if lang in _nw_config() else set()
+    drop = set()
+    for i, m_ in enumerate(ments):
+        if m_["form"] != "digit":
+            continue
+        for j in (i + 1, i - 1):
+            if 0 <= j < len(ments) and j not in drop and ments[j]["form"] == "word" and ments[j]["value"] in _SCALE_VALUES \
+                    and _nw_form(ments[j]["surface"], lang) in scales:
+                a, b = sorted((m_, ments[j]), key=lambda x: x["start"])
+                if raw[a["end"]:b["start"]].strip() == "":
+                    m_.update(alt=m_["value"] * ments[j]["value"], form="scale_combo",
+                              start=a["start"], end=b["end"], surface=raw[a["start"]:b["end"]])
+                    drop.add(j)
+                    break
+    ments = [m_ for i, m_ in enumerate(ments) if i not in drop]
+    # ranges and year ranges
+    rid = 0
+    for a, b in zip(ments, ments[1:]):
+        if a["form"] in ("digit", "scale_combo") and b["form"] in ("digit", "scale_combo") and \
+                _RANGE_GAP.fullmatch(t[a["end"]:b["start"]] or "#"):
+            rid += 1
+            a["range_id"] = b["range_id"] = rid
+            if re.fullmatch(r"(19|20)\d\d", a["canon"] or "") and re.fullmatch(r"\d\d", b["canon"] or "") \
+                    and int(b["canon"]) > int(a["canon"][2:]):
+                b["value"] = float(a["canon"][:2] + b["canon"])
+    # unit and class
+    for m_ in ments:
+        u = _UNIT_AFTER.match(t, m_["end"]) if m_["form"] != "word" else None
+        m_["unit"] = _canon_unit(u.group(1)) if u else None
+        v = m_["value"]
+        is_year = v is not None and m_["unit"] is None and float(v).is_integer() and 1900 <= v <= 2099 and m_["form"] != "word"
+        if source and m_["form"] == "word":
+            m_["cls"] = "source_word"
+        elif source and m_["form"] in ("digit", "scale_combo"):
+            dm = re.match(r"[\d.,]+", t[m_["start"]:])
+            s, e = m_["start"], m_["start"] + (len(dm.group()) if dm else 0)
+            left = t[s - 1] if s > 0 else ""
+            left2 = t[s - 2] if s > 1 else ""
+            right = re.match(r"[^\W\d_]+", t[e:])
+            right = right.group() if right else ""
+            if left.isalpha() or (left in ("-", "‑") and left2.isalpha()) or \
+                    (m_["form"] == "digit" and right and m_["unit"] is None and right.lower() not in ("st", "nd", "rd", "th", "s")):
+                m_["cls"] = "identifier"
+            else:
+                m_["cls"] = "year" if is_year else "quantity"
+        else:
+            m_["cls"] = "year" if is_year else "quantity"
+    return ments
+
+
+def _family(status):
+    return {"exact": "digit", "format_variant": "digit"}.get(status, status)
+
+
+def align_numbers(src, out, lang, hit_limit=False):
+    """
+    One status per source number (extract_numbers(src, 'en', source=True)), assigned in passes over all
+    source numbers so that no output mention is used twice:
+      exact (same canonical digits, = the old digit check) > format_variant (same value, other digit format)
+      > ethiopic > word_form > scale_variant ('2 million' <-> '2,000,000' / 'milioni 2')
+      > calendar_converted (Amharic years: Y-7 or Y-8) > truncated (output hit the length limit and the number
+      comes after the last source number found) > wrong_value (an unused output number of the same class)
+      > missing.
+    Returns (rows, added): rows = [{k, value, cls, unit, src_surface, src_form, status, out_surface, out_form,
+    out_weak}], added = unused output mentions (not weak; one '100' per source percentage is not counted).
+    """
+    S = [m_ for m_ in extract_numbers(src, "en", source=True) if not (m_["form"] == "word" and m_["weak"])]
+    O = [o for o in extract_numbers(out, lang) if o["value"] is not None]
+    res, used = [None] * len(S), set()
+
+    def take(i, j, status):
+        used.add(j)
+        res[i] = (status, O[j])
+
+    def first(pred):
+        return next((j for j, o in enumerate(O) if j not in used and pred(o)), None)
+
+    passes = [
+        ("exact", lambda s, o: o["form"] in ("digit", "scale_combo") and s["canon"] is not None and o["canon"] == s["canon"]
+                               and (s["alt"] is None or o["form"] != "scale_combo" or _close(s["alt"], o["alt"]))),
+        ("format_variant", lambda s, o: o["form"] in ("digit", "scale_combo") and _close(o["value"], s["value"])
+                                        and (o["alt"] is None or s["alt"] is None or _close(o["alt"], s["alt"]))),
+        ("ethiopic", lambda s, o: o["form"] == "ethiopic" and _close(o["value"], s["value"])),
+        ("word_form", lambda s, o: o["form"] == "word" and _close(o["value"], s["value"] if s["alt"] is None else s["alt"])),
+        ("scale_variant", lambda s, o: _close(o["value"], s["alt"]) or _close(o["alt"], s["value"]) or _close(o["alt"], s["alt"])),
+        ("calendar_converted", lambda s, o: lang == "am" and s["cls"] == "year"
+                                            and any(_close(o["value"], s["value"] - d) for d in (7, 8))),
+    ]
+    order = sorted(range(len(S)), key=lambda i: S[i]["cls"] == "source_word")   # headline classes first
+    for status, pred in passes:
+        for i in order:
+            s = S[i]
+            if res[i] is None and s["value"] is not None:
+                j = first(lambda o: pred(s, o))
+                if j is not None:
+                    take(i, j, status)
+    found = [S[i]["start"] for i in range(len(S)) if res[i]]
+    last = max(found) if found else -1
+    for i, s in enumerate(S):
+        if res[i] is None and hit_limit and s["start"] > last:
+            res[i] = ("truncated", None)
+    year = lambda m_: m_["cls"] == "year"
+    for i in order:
+        s = S[i]
+        if res[i] is None:
+            j = first(lambda o: not o["weak"] and year(o) == year(s))
+            if j is not None:
+                take(i, j, "wrong_value")
+    rows = []
+    for k, (s, r) in enumerate(zip(S, res)):
+        st, o = r if r else ("missing", None)
+        rows.append({"k": k, "value": s["value"], "cls": s["cls"], "unit": s["unit"], "src_surface": s["surface"],
+                     "src_form": s["form"], "status": st, "out_surface": o["surface"] if o else "",
+                     "out_form": o["form"] if o else "", "out_weak": bool(o and o["weak"])})
+    pct100 = sum(s["unit"] == "%" for s in S)
+    added = []
+    for j, o in enumerate(O):
+        if j in used or o["weak"]:
+            continue
+        if pct100 and _close(o["value"], 100.0):
+            pct100 -= 1
+            continue
+        added.append(o)
+    return rows, added
+
+
+def number_audit_details(outputs, units_ds, langs, dataset, system, ref_rows=None):
+    """
+    Per-source-number audit of one system's outputs (or of the references with system="reference" and
+    outputs=None), with the reference audit attached for comparison (ref_status / ref_form / style_diff) and
+    per-segment added counts: returns (rows, segments). Text fields are kept (private use); strip them with
+    public_number_rows before writing public files.
+    """
+    U = units_ds.to_list() if hasattr(units_ds, "to_list") else list(units_ds)
+    if outputs is None:     # the references themselves (ref_rows = {lang: rows} restricts them, e.g. a validation subset)
+        items = [{"row_id": i, "trg": l, "hypothesis": U[i][l], "hit_limit": False} for l in langs
+                 for i in (ref_rows[l] if ref_rows else range(len(U))) if U[i].get(l)]
+    else:
+        items = [o for o in outputs if _target(o) in langs]
+    rows, segs = [], []
+    for o in items:
+        lang, r = _target(o), o["row_id"]
+        src, ref, hyp = U[r]["en"], U[r][lang], o["hypothesis"]
+        a, added = align_numbers(src, hyp, lang, bool(o.get("hit_limit")))
+        b, _ = align_numbers(src, ref, lang) if outputs is not None else (a, None)
+        ref_vals = [m_ for m_ in extract_numbers(ref, lang) if m_["value"] is not None]
+        in_ref = lambda m_: any(_close(m_["value"], x["value"]) or _close(m_["alt"], x["value"]) or _close(m_["value"], x["alt"])
+                                for x in ref_vals)
+        not_in_ref = [m_ for m_ in added if not in_ref(m_)]
+        segs.append({"dataset": dataset, "system": system, "lang": lang, "row_id": r, "n_numbers": len(a),
+                     "added": len(added), "added_not_in_ref": len(not_in_ref),
+                     "added_not_in_ref_values": ";".join(f"{m_['value']:g}" for m_ in not_in_ref),
+                     "source": src, "output": hyp, "reference": ref})
+        for x, y in zip(a, b):
+            pres = x["status"] in PRESERVED_STATUSES and y["status"] in PRESERVED_STATUSES
+            rows.append({"dataset": dataset, "system": system, "lang": lang, "row_id": r} | x |
+                        {"ref_status": y["status"], "ref_surface": y["out_surface"], "ref_form": y["out_form"],
+                         "style_diff": bool(pres and _family(x["status"]) != _family(y["status"]))})
+    return rows, segs
+
+
+def public_number_rows(rows, blank_datasets=("flores200", "afridoc")):
+    """Copy of audit rows/segments safe for the public repo: for datasets whose text may not be published
+    (FLORES gated; AFRIDOC until its licence is confirmed) source/reference text and surfaces are blanked;
+    system outputs stay (they are ours) except where the 'system' is the reference."""
+    out = []
+    for r in rows:
+        r = dict(r)
+        if any(str(r.get("dataset", "")).startswith(b) for b in blank_datasets):
+            for k in ("source", "reference", "src_surface", "ref_surface"):
+                if k in r:
+                    r[k] = ""
+            if r.get("system") == "reference":
+                for k in ("output", "out_surface"):
+                    if k in r:
+                        r[k] = ""
+        out.append(r)
+    return out
+
+
+def public_number_sample(sample, blank_datasets=("flores200", "afridoc")):
+    """Public copy of number_audit_sample output: FLORES (gated) and AFRIDOC (licence unconfirmed) rows keep
+    ids, labels and system-output numbers only; TICO-19 (CC0) keeps its text."""
+    s = sample.copy()
+    m = s.dataset.astype(str).apply(lambda d: any(d.startswith(b) for b in blank_datasets))
+    for c in ("source", "reference", "src_numbers", "ref_numbers"):
+        s.loc[m, c] = ""
+    ref = m & (s.system == "reference")
+    for c in ("output", "out_numbers", "out_surface"):
+        s.loc[ref, c] = ""
+    return s
+
+
+def number_summary(rows, segs, old_kept=None):
+    """
+    Headline per dataset x system x language x class (+ 'avg' over languages and 'all' classes):
+    n, exact_% (old style), preserved_%, wrong_value_%, missing_%, truncated_%, style_diff_%, each status %,
+    and per language (cls 'all') added_not_in_ref_% (= share of segments with an added number the
+    reference does not have). old_kept: optional {(dataset, system, lang): old quantities_kept_%}.
+    """
+    import pandas as pd
+    df, sg = pd.DataFrame(rows), pd.DataFrame(segs)
+    out = []
+    for (ds, sysname, lang), g in df.groupby(["dataset", "system", "lang"], sort=False):
+        s = sg[(sg.dataset == ds) & (sg.system == sysname) & (sg.lang == lang)]
+        for cls in list(dict.fromkeys(g.cls)) + ["all"]:
+            x = g if cls == "all" else g[g.cls == cls]
+            pc = lambda mask: round(100 * float(mask.mean()), 2) if len(x) else None
+            r = {"dataset": ds, "system": sysname, "lang": lang, "cls": cls, "n": len(x),
+                 "exact_%": pc(x.status == "exact"), "preserved_%": pc(x.status.isin(PRESERVED_STATUSES)),
+                 "wrong_value_%": pc(x.status == "wrong_value"), "missing_%": pc(x.status == "missing"),
+                 "truncated_%": pc(x.status == "truncated"), "style_diff_%": pc(x.style_diff)}
+            r |= {f"{st}_%": pc(x.status == st) for st in AUDIT_STATUSES}
+            if cls == "all":
+                r["added_not_in_ref_%"] = round(100 * float((s.added_not_in_ref > 0).mean()), 2) if len(s) else None
+            if old_kept and cls == "quantity":
+                r["old_quantities_kept_%"] = old_kept.get((ds, sysname, lang))
+            out.append(r)
+    res = pd.DataFrame(out)
+    num = [c for c in res.columns if c.endswith("_%")]
+    avg = res.groupby(["dataset", "system", "cls"], sort=False)[num].mean().round(2).reset_index()
+    avg["n"] = res.groupby(["dataset", "system", "cls"], sort=False)["n"].sum().values
+    return pd.concat([res, avg.assign(lang="avg")], ignore_index=True)
+
+
+def number_ratio_bootstrap_langs(rows_a, rows_b, doc_of, metric="preserved", langs=LANGS, cls="quantity", n=1000, seed=42):
+    """
+    Paired bootstrap of a number-level rate (preserved or wrong_value, in %): per document the numerator and
+    the number of source numbers (class cls) are summed and documents are resampled with the shared draws
+    (_doc_resamples), so the rate is a ratio of resampled sums. rows_* = number_audit_details rows.
+    """
+    import numpy as np
+    want = PRESERVED_STATUSES if metric == "preserved" else ("wrong_value",)
+    n_docs = max(doc_of) + 1
+    times = np.stack([np.bincount(r, minlength=n_docs) for r in _doc_resamples(n_docs, n, seed)])
+    rows, boot = [], {"a": [], "b": []}
+    for lang in langs:
+        res = {"lang": lang}
+        for side, R in (("a", rows_a), ("b", rows_b)):
+            num, den = np.zeros(n_docs), np.zeros(n_docs)
+            for r in R:
+                if r["lang"] == lang and r["cls"] == cls:
+                    den[doc_of[r["row_id"]]] += 1
+                    num[doc_of[r["row_id"]]] += r["status"] in want
+            res[side] = 100 * num.sum() / max(den.sum(), 1)
+            boot[side].append(100 * (times @ num) / np.maximum(times @ den, 1))
+        rows.append(res)
+    return _bootstrap_table(rows, boot, metric, digits=2)
+
+
+def number_significance(rows, pairs, doc_of, dataset, langs=LANGS, cls="quantity", n=1000, seed=42):
+    """Two-sided paired bootstrap + Holm over languages for preserved_% and wrong_value_%, per pair (A, B)."""
+    import pandas as pd
+    by = {}
+    for r in rows:
+        by.setdefault(r["system"], []).append(r)
+    frames = []
+    for a, b in pairs:
+        if a not in by or b not in by:
+            continue
+        for metric in ("preserved", "wrong_value"):
+            t = number_ratio_bootstrap_langs(by[a], by[b], doc_of, metric, langs, cls, n, seed)
+            t["p_holm"] = pd.Series(_holm(t.drop(index="avg")["p_two_sided"].to_dict()))
+            t.columns = [c.replace(f"_{metric}", "_rate") if c in (f"A_{metric}", f"B_{metric}") else c for c in t.columns]
+            frames.append(t.reset_index().assign(dataset=dataset, A=a, B=b, metric=metric, cls=cls, test="two-sided",
+                                                 resampling=f"documents ({max(doc_of) + 1})"))
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+def _suggest_label(r):
+    """Rule-based first-pass label (suggested_label, reason) for one audit row (not a human judgement)."""
+    st, ref = r["auto_status"], r.get("ref_status")
+    if st in ("exact", "format_variant", "ethiopic", "scale_variant"):
+        return "correct", f"same value written as {st.replace('_', ' ')}"
+    if st == "word_form":
+        return ("unclear", "matched an ambiguous number word") if r.get("out_weak") else ("correct", "number word with the same value")
+    if st == "calendar_converted":
+        return "unclear", "year minus 7/8 found: check it is an Ethiopian-calendar year"
+    if st == "truncated":
+        return "error", "output hit the length limit before this number"
+    if st == "wrong_value":
+        return ("extractor_bug", "the reference has the same other number: likely source extraction/alignment") \
+            if ref == "wrong_value" else ("error", "output has a different number of the same class")
+    if st == "missing":
+        if ref == "missing":
+            return "unclear", "the reference also has no trace: paraphrase or a lexicon gap"
+        return "error", "no trace of the number in the output"
+    return "unclear", ""
+
+
+def number_audit_sample(details, segs, n_per_cell=25, n_exact=5, seed=0, manual=None):
+    """
+    Stratified audit sample by dataset x language x status: up to n_per_cell rows of every non-exact status,
+    n_exact exact rows per (dataset, language) to catch extractor false positives. Columns: sample_id, dataset,
+    system, lang, row_id, value, source, output, reference, src_numbers / out_numbers / ref_numbers (detected),
+    auto_status, ref_status, suggested_label, reason, human_label, note. manual: {sample_id: (label, reason)}
+    from a reviewer overrides the rule-based suggestion (marked in 'suggested_by').
+    """
+    import pandas as pd
+    rng = random.Random(seed)
+    text = {(s["dataset"], s["system"], s["lang"], s["row_id"]): s for s in segs}
+    cells = {}
+    for r in details:
+        cells.setdefault((r["dataset"], r["lang"], r["status"]), []).append(r)
+    rows = []
+    sid = lambda r: f"{r['dataset']}|{r['system']}|{r['lang']}|{r['row_id']}|{r['k']}"
+    forced = {sid(r): r for r in details if manual and sid(r) in manual}       # reviewed rows always stay
+    for (ds, lang, st), rs in sorted(cells.items()):
+        rs = sorted(rs, key=lambda r: (r["system"], r["row_id"], r["k"]))
+        rng.shuffle(rs)
+        chosen = rs[:n_exact if st == "exact" else n_per_cell]
+        ids = {sid(r) for r in chosen}
+        chosen += [r for k, r in forced.items() if k not in ids and r["dataset"] == ds and r["lang"] == lang and r["status"] == st]
+        for r in chosen:
+            s = text[(ds, r["system"], lang, r["row_id"])]
+            fmt = lambda t, l: "; ".join(f"{m_['surface']}={m_['value']:g}" for m_ in extract_numbers(t, l) if m_["value"] is not None)
+            row = {"sample_id": f"{ds}|{r['system']}|{lang}|{r['row_id']}|{r['k']}", "dataset": ds, "system": r["system"],
+                   "lang": lang, "row_id": r["row_id"], "value": f"{r['value']:g}", "cls": r["cls"],
+                   "source": s["source"], "output": s["output"], "reference": s["reference"],
+                   "src_numbers": "; ".join(f"{m_['surface']}={m_['value']:g}" for m_ in extract_numbers(s["source"], "en", True) if m_["value"] is not None),
+                   "out_numbers": fmt(s["output"], lang), "ref_numbers": fmt(s["reference"], lang),
+                   "auto_status": st, "out_surface": r["out_surface"], "ref_status": r["ref_status"], "out_weak": r["out_weak"]}
+            lab, why = _suggest_label(row)
+            row["suggested_by"] = "rule"
+            if manual and row["sample_id"] in manual:
+                m_ = manual[row["sample_id"]]
+                if m_[2] == st:            # reviewed under the same status
+                    lab, why, row["suggested_by"] = m_[0], m_[1], "reviewer (Claude)"
+                else:
+                    why += f" [reviewer label '{m_[0]}' was for status {m_[2]}: re-review]"
+            row |= {"suggested_label": lab, "reason": why, "human_label": "", "note": ""}
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def score_number_audit(paths, summary=None):
+    """
+    Read labelled audit sheets (CSV, one per language; human_label in correct / error / extractor_bug /
+    unclear) and report, per dataset x language x auto_status, the precision of the auto status:
+    preserved statuses -> share labelled 'correct', error statuses -> share labelled 'error' ('unclear'
+    rows excluded). Computed from human labels only, and with suggested_label filling empty human labels
+    (reported separately). With a number_summary table, also corrected preserved / error rates per system
+    (status rate x share of that status that is really correct / an error).
+    """
+    import glob as _glob
+    import pandas as pd
+    files = [f for p in ([paths] if isinstance(paths, str) else paths) for f in sorted(_glob.glob(p))]
+    df = pd.concat([pd.read_csv(f, keep_default_na=False, dtype=str) for f in files], ignore_index=True)
+    df["label_fallback"] = df.human_label.where(df.human_label.str.strip() != "", df.suggested_label)
+    expect = lambda st: "correct" if st in PRESERVED_STATUSES else "error"
+    out = []
+    for (ds, lang, st), g in df.groupby(["dataset", "lang", "auto_status"]):
+        r = {"dataset": ds, "lang": lang, "auto_status": st, "n": len(g)}
+        for name, col in (("human", "human_label"), ("with_suggested", "label_fallback")):
+            lab = g[col].str.strip()
+            lab = lab[(lab != "") & (lab != "unclear")]
+            r[f"n_labelled_{name}"] = len(lab)
+            r[f"precision_{name}"] = round(float((lab == expect(st)).mean()), 3) if len(lab) else None
+            r[f"share_correct_{name}"] = round(float((lab == "correct").mean()), 3) if len(lab) else None
+        out.append(r)
+    prec = pd.DataFrame(out)
+    if summary is None:
+        return prec, None
+    corr = []
+    s = summary[(summary.cls == "quantity") & (summary.lang != "avg")]
+    for _, x in s.iterrows():
+        p = prec[(prec.dataset == x.dataset) & (prec.lang == x.lang)].set_index("auto_status")
+        for name in ("human", "with_suggested"):
+            col = f"share_correct_{name}"
+            ok = sum((x[f"{st}_%"] or 0) * (p.loc[st, col] if st in p.index and p.loc[st, col] is not None else (1.0 if st in PRESERVED_STATUSES else 0.0))
+                     for st in AUDIT_STATUSES)
+            corr.append({"dataset": x.dataset, "system": x.system, "lang": x.lang, "labels": name,
+                         "preserved_%": x["preserved_%"], "corrected_preserved_%": round(ok, 2),
+                         "corrected_error_%": round(100 - ok, 2)})
+    return prec, pd.DataFrame(corr)
+
+
+NUMBER_AUDIT_PAIRS = [("m1_mix", "zs_2b"), ("nllb600_ft", "nllb600_zs"), ("m1_mix", "nllb600_ft")]
+
+
+def run_number_audit(sets, out_dir, private_dir, pairs=NUMBER_AUDIT_PAIRS, manual_path=None, n=1000, seed=42):
+    """
+    The full number audit over every dataset in `sets` (pdata.number_audit_sets()):
+      out_dir/<dataset>_<system>.jsonl.gz  per source number (public: FLORES/AFRIDOC text blanked)
+      out_dir/number_summary.csv        number_summary (+ old quantities_kept_% for comparison)
+      out_dir/number_significance.csv   preserved_% and wrong_value_% (quantities), two-sided, Holm, documents
+      out_dir/sample_public.csv         audit sample with FLORES/AFRIDOC text blanked
+      private_dir/sample.csv            the full-text audit sample (Drive only -> annotators' sheets)
+    manual_path: CSV (sample_id, reviewed_status, label, reason) of reviewed rows (override the rule-based
+    suggestion while the row keeps the reviewed status; reviewed rows are always in the sample).
+    """
+    import pandas as pd
+    os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(private_dir, exist_ok=True)
+    rows, segs, sig, old = [], [], [], {}
+    for ds, S in sets.items():
+        units, langs = S["units"], S["langs"]
+        U = units.to_list() if hasattr(units, "to_list") else list(units)
+        outs = {s: load_outputs(p) for s, p in S["outputs"].items() if p and os.path.exists(p)}
+        ref_rows = None
+        if S.get("reference_rows_from_outputs") and outs:
+            first = next(iter(outs.values()))
+            ref_rows = {l: sorted({o["row_id"] for o in first if _target(o) == l}) for l in langs}
+        ds_rows = []
+        for s, o in [("reference", None)] + list(outs.items()):
+            r, g = number_audit_details(o, units, langs, ds, s, ref_rows=ref_rows)
+            ds_rows += r; segs += g
+            save_outputs(public_number_rows(r), os.path.join(out_dir, f"{ds}_{s}.jsonl.gz"))
+            items = [{"trg": l, "row_id": i, "hypothesis": U[i][l]} for l in langs
+                     for i in (ref_rows[l] if ref_rows else range(len(U))) if U[i].get(l)] if o is None else o
+            for l in langs:
+                k = [numbers_kept(U[x["row_id"]]["en"], x["hypothesis"], "quantity") for x in items if _target(x) == l]
+                k = [x for x in k if x is not None]
+                old[(ds, s, l)] = round(100 * sum(k) / max(len(k), 1), 2)
+        rows += ds_rows
+        sig.append(number_significance(ds_rows, pairs, _group_index(list(S["groups"]), len(U)), ds, langs, n=n, seed=seed))
+    summary = number_summary(rows, segs, old_kept=old)
+    summary.to_csv(os.path.join(out_dir, "number_summary.csv"), index=False)
+    sig = pd.concat(sig, ignore_index=True)
+    sig.to_csv(os.path.join(out_dir, "number_significance.csv"), index=False)
+    manual = None
+    if manual_path and os.path.exists(manual_path):
+        m = pd.read_csv(manual_path, keep_default_na=False)
+        manual = {r.sample_id: (r.label, r.reason, r.reviewed_status) for r in m.itertuples()}
+    sample = number_audit_sample(rows, segs, manual=manual)
+    sample.to_csv(os.path.join(private_dir, "sample.csv"), index=False)
+    public_number_sample(sample).to_csv(os.path.join(out_dir, "sample_public.csv"), index=False)
+    return {"rows": rows, "segs": segs, "summary": summary, "significance": sig, "sample": sample}
+
+
+def mine_number_words(pairs, lang, top=8, min_count=3):
+    """
+    Candidate number words from training pairs: where the English source has exactly one quantity and the
+    reference has no digit, count the reference tokens per source value; rank by count and lift (share of
+    the value's references containing the token / share of all references containing it). Candidates for a
+    human to verify - never added to the lexicon automatically. pairs: [(source, reference)].
+    """
+    import pandas as pd
+    tok = lambda t: set(re.findall(r"[^\W\d_]+(?:['’-][^\W\d_]+)*", _nw_normalize(t, lang)[0] if lang in _nw_config() else (t or "").lower()))
+    by_val, df_all, n_all = {}, Counter(), 0
+    for s, r in pairs:
+        toks = tok(r)
+        df_all.update(toks); n_all += 1
+        q = [m_ for m_ in extract_numbers(s, "en", source=True) if m_["cls"] == "quantity" and m_["form"] == "digit"]
+        if len(q) != 1 or _NUM.search(_prep_numbers(r)):
+            continue
+        by_val.setdefault(q[0]["value"], []).append(toks)
+    rows = []
+    for v, docs in by_val.items():
+        c = Counter(t for d in docs for t in d)
+        for t, k in c.items():
+            if k < min_count:
+                continue
+            lift = (k / len(docs)) / (df_all[t] / max(n_all, 1))
+            rows.append({"lang": lang, "value": v, "n_pairs": len(docs), "token": t, "count": k, "lift": round(lift, 2)})
+    df = pd.DataFrame(rows, columns=["lang", "value", "n_pairs", "token", "count", "lift"])
+    if df.empty:
+        return df
+    df = df.sort_values(["value", "lift", "count"], ascending=[True, False, False])
+    return df.groupby("value").head(top).reset_index(drop=True)
 
 
 def _fold(text):
@@ -1980,11 +2533,17 @@ CONTEXT_PAIRS = [("m1_mix", "zs_2b"), ("nllb600_ft", "zs_2b"), ("nllb600_ft", "n
 REPORT_L4 = ("am", "ha", "sw", "zu")       # languages every test set has (TICO-19 has no Yoruba)
 
 
-def _md_table(df, floatfmt="{:.2f}"):
+def _md_table(df, floatfmt=None):
+    """Markdown table; floats with floatfmt, or by default 4 decimals in COMET columns and 2 elsewhere."""
     cols = list(df.columns)
-    fmt = lambda v: "" if v is None or (isinstance(v, float) and v != v) else (floatfmt.format(v) if isinstance(v, float) else str(v))
+    def fmt(v, c):
+        if v is None or (isinstance(v, float) and v != v):
+            return ""
+        if isinstance(v, float):
+            return (floatfmt or ("{:.4f}" if "comet" in str(c).lower() else "{:.2f}")).format(v)
+        return str(v)
     lines = ["| " + " | ".join(map(str, cols)) + " |", "|" + "---|" * len(cols)]
-    lines += ["| " + " | ".join(fmt(v) for v in row) + " |" for row in df.itertuples(index=False)]
+    lines += ["| " + " | ".join(fmt(v, c) for v, c in zip(row, cols)) + " |" for row in df.itertuples(index=False)]
     return "\n".join(lines)
 
 
@@ -1992,7 +2551,8 @@ def m2_report(sets, out_dir, comet=False, comet_cache=None, n=1000, seed=42, gat
     """
     One call -> the M2 evaluation tables for every test set in `sets` (pdata.m2_report_sets()):
       m2_report_scores.csv  - per dataset x system x language (+ avg, avg4 = am/ha/sw/zu): chrF++, SSA-COMET,
-                              degenerate_%, hit_limit_%, the S1 number forms of source quantities, status (ok/MISSING)
+                              degenerate_%, hit_limit_%, number audit of source quantities (qty_exact_% old style,
+                              qty_preserved_%, qty_wrong_value_%, qty_missing_%), status (ok/MISSING)
       m2_report_deltas.csv  - M2 vs zero-shot, vs M1, vs its own draft (+ context pairs), chrF++ and SSA-COMET,
                               two-sided paired bootstrap resampling documents/articles, Holm over languages;
                               avg4 rows from a separate run over am/ha/sw/zu
@@ -2021,7 +2581,12 @@ def m2_report(sets, out_dir, comet=False, comet_cache=None, n=1000, seed=42, gat
                 res = comet_for_system(o, units, langs=langs, models={"ssa_comet": SSA_COMET_REF},
                                        cache_path=comet_cache(ds, s) if comet_cache else None, dataset=S.get("comet_dataset"))
                 seg[s] = {l: res[l]["ssa_comet"]["segments"] for l in res}
-        nums = numbers_by_form_table({s: o for s, o in outs.items()}, units, langs, dataset=ds, reference=False) if outs else None
+        nums = None
+        if outs:        # full number audit (quantities): exact_% kept beside preserved / wrong_value / missing
+            det = [r for s_, o in outs.items() for r in number_audit_details(o, units, langs, ds, s_)[0]]
+            nums = number_summary(det, [{"dataset": ds, "system": r["system"], "lang": r["lang"], "added_not_in_ref": 0}
+                                        for r in det])
+            nums = nums[nums.cls == "quantity"]
         for s in M2_REPORT_SYSTEMS:
             if s not in outs:
                 scores += [{"dataset": ds, "system": s, "lang": l, "status": "MISSING"} for l in langs + ["avg", "avg4"]]
@@ -2035,8 +2600,9 @@ def m2_report(sets, out_dir, comet=False, comet_cache=None, n=1000, seed=42, gat
                      "degenerate_%": round(100 * sum(is_degenerate(x["hypothesis"]) for x in o) / max(len(o), 1), 2),
                      "hit_limit_%": round(100 * sum(bool(x.get("hit_limit")) for x in o) / max(len(o), 1), 2)}
                 if nums is not None:
-                    nr = nums[(nums.system == s) & (nums.lang == l)].iloc[0]
-                    r |= {f"qty_{k}_%": nr[f"{k}_%"] for k in NUMBER_FORM_LABELS}
+                    nr = nums[(nums.system == s) & (nums.lang == l)]
+                    r |= {f"qty_{k}_%": (nr[f"{k}_%"].iloc[0] if len(nr) else None)
+                          for k in ("exact", "preserved", "wrong_value", "missing")}
                 if s == "m2_gated":
                     r["gate_fallback_%"] = gate_share.get(l)
                 per.append(r)
@@ -2097,8 +2663,8 @@ def m2_report(sets, out_dir, comet=False, comet_cache=None, n=1000, seed=42, gat
         md += ["## Headline: TICO-19 test chrF++ (avg4, independent health references)", "", _md_table(head), ""]
     for ds in sets:
         sub = scores[(scores.dataset == ds) & scores.lang.isin(["avg4", "avg"])]
-        cols = [c for c in ["system", "lang", "status", "chrfpp", "ssa_comet", "degenerate_%", "qty_digits_%",
-                            "qty_word_checked_%", "qty_absent_%", "gate_fallback_%"] if c in sub.columns]
+        cols = [c for c in ["system", "lang", "status", "chrfpp", "ssa_comet", "degenerate_%", "qty_exact_%",
+                            "qty_preserved_%", "qty_wrong_value_%", "qty_missing_%", "gate_fallback_%"] if c in sub.columns]
         md += [f"## {ds}: scores", "", _md_table(sub[cols]), ""]
         d = deltas[(deltas.dataset == ds) & (deltas.lang.isin(["avg4", "all"]))]
         dcols = [c for c in ["kind", "A", "B", "metric", "lang", "status", "delta", "ci95_low", "ci95_high", "p_two_sided"] if c in d.columns]
@@ -2111,6 +2677,143 @@ def m2_report(sets, out_dir, comet=False, comet_cache=None, n=1000, seed=42, gat
     with open(os.path.join(out_dir, "m2_report.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(md))
     return {"scores": scores, "deltas": deltas, "edits": edits}
+
+
+# ----------------------------------------------------------------------------- weekly update tables
+def weekly_update_tables(outputs_dir="outputs", out_path=None):
+    """
+    Markdown tables for the weekly update, built only from committed result files (aggregates; no text):
+    Step 1 (fine-tuned NLLB-600M), the TICO-19 / FLORES-200 side track and the number audit.
+    Significance markers: * = Holm-corrected two-sided p < 0.05 (per language) / p < 0.05 for averages.
+    """
+    import pandas as pd
+    P = lambda *a: os.path.join(outputs_dir, *a)
+    rd = lambda *a: pd.read_csv(P(*a), float_precision="round_trip")
+    L, L4 = list(LANGS), list(REPORT_L4)
+    NAMES = {"nllb600_zs": "NLLB-600M bare", "nllb600_ft": "NLLB-600M fine-tuned", "zs_2b": "TranslatePsy-2B zero-shot",
+             "m1_mix": "M1 (TranslatePsy-2B + LoRA)", "reference": "reference"}
+    star = lambda p: "*" if p is not None and p == p and p < 0.05 else ""
+    md = ["# Weekly update: tables", ""]
+
+    # 1. Step 1 headline
+    res = rd("all_results.csv")
+    sent = res[res.level == "sent"].set_index(["system", "lang"])
+    rows = []
+    for s in ["nllb600_zs", "nllb600_ft", "zs_2b", "m1_mix"]:
+        rows.append({"system": NAMES[s]} | {l: sent.loc[(s, l), "d_chrf"] for l in L}
+                    | {"avg": sent.loc[(s, "avg"), "d_chrf"], "SSA-COMET": round(sent.loc[(s, "avg"), "ssa_comet"], 4)})
+    for label, v in AFRIDOC_PAPER_D_CHRF.items():
+        avg = v["avg"] if v.get("avg") is not None else round(sum(v[l] for l in L) / 5, 2)
+        rows.append({"system": label + " [paper]"} | {l: v[l] for l in L} | {"avg": avg, "SSA-COMET": None})
+    md += ["## 1. Step 1: fine-tuned NLLB-600M on AFRIDOC-MT health test (d-chrF; SSA-COMET avg)", "",
+           _md_table(pd.DataFrame(rows)), "",
+           "Paper rows: AFRIDOC-MT (EMNLP 2025) Table 5 / Table 15; NLLB-SFT 1.3B was trained on 30 directions and 2 domains.", ""]
+
+    # 2. Step 1 significance
+    sig = rd("significance_nllb600_ft.csv")
+    rows = []
+    for (a, b, m), g in sig.groupby(["A", "B", "metric"], sort=False):
+        avg = g[g.lang == "avg"].iloc[0]
+        per = g[g.lang != "avg"]
+        f = "{:+.4f}" if "comet" in m else "{:+.2f}"
+        rows.append({"comparison": f"{NAMES[a]} − {NAMES[b]}", "metric": m, "Δ avg": f.format(avg.delta),
+                     "95% CI": f"[{f.format(avg.ci95_low)}, {f.format(avg.ci95_high)}]", "p (avg)": f"{avg.p_two_sided:.3f}",
+                     "languages sig. (Holm)": f"{int((per.p_holm < 0.05).sum())}/5",
+                     "per language Δ": ", ".join(f"{r.lang} {r.delta:+g}{star(r.p_holm)}" for r in per.itertuples())})
+    md += ["## 2. Step 1 significance (two-sided paired bootstrap over the 61 documents, Holm over languages)", "",
+           _md_table(pd.DataFrame(rows)), ""]
+
+    # 3. checkpoint selection
+    sel = rd("nllb600_ft_selection.csv")
+    sel = sel[["epoch", "chrfpp", "ssa_comet", "hit_limit", "degenerate", "chrfpp_dev300", "chosen"]].rename(columns={
+        "chrfpp": "dev chrF++ (4,884)", "ssa_comet": "dev SSA-COMET", "hit_limit": "hit limit", "chrfpp_dev300": "dev chrF++ (M1's 300 subset)"})
+    md += ["## 3. Checkpoint selection (full AFRIDOC validation; epoch 0 = bare NLLB, not a candidate)", "", _md_table(sel), "",
+           "Note: epoch 0 dev chrF++ is 47.75 with NFC normalisation (the table's 47.16 predates the dev_scores fix); fine-tuned checkpoints are unaffected.", ""]
+
+    # 4. generalisation: avg4 per dataset
+    ex = rd("extra_summary.csv")
+    allr = pd.concat([sent.reset_index().assign(dataset="afridoc")[["dataset", "system", "lang", "chrfpp", "ssa_comet"]],
+                      ex[["dataset", "system", "lang", "chrfpp", "ssa_comet"]]], ignore_index=True)
+    a4 = allr[allr.lang.isin(L4)].groupby(["dataset", "system"])[["chrfpp", "ssa_comet"]].mean()
+    rows = [{"system": NAMES[s]} | {f"{d} chrF++": round(a4.loc[(d, s), "chrfpp"], 2) for d in ("afridoc", "tico19", "flores200")}
+            | {f"{d} SSA-COMET": round(a4.loc[(d, s), "ssa_comet"], 4) for d in ("afridoc", "tico19", "flores200")}
+            for s in ["nllb600_zs", "nllb600_ft", "zs_2b", "m1_mix"]]
+    md += ["## 4. Beyond AFRIDOC-MT: sentence chrF++ and SSA-COMET, average over am/ha/sw/zu", "",
+           "AFRIDOC-MT test (health, its own references) · TICO-19 test (COVID/health, independent references) · FLORES-200 devtest (general domain).", "",
+           _md_table(pd.DataFrame(rows)), ""]
+
+    # 5. key deltas with significance (chrF++ avg4 from the M2 report dry run; COMET avg4 deltas)
+    dl = rd("m2_report", "m2_report_deltas.csv")
+    dl = dl[(dl.kind == "context") & (dl.lang == "avg4") & (dl.metric == "chrfpp")]
+    xd = rd("extra_deltas.csv")
+    rows = []
+    for a, b in [("m1_mix", "zs_2b"), ("nllb600_ft", "zs_2b"), ("nllb600_ft", "nllb600_zs")]:
+        r = {"comparison": f"{NAMES[a]} − {NAMES[b]}"}
+        for d in ("afridoc", "tico19", "flores200"):
+            x = dl[(dl.dataset == d) & (dl.A == a) & (dl.B == b)]
+            r[f"{d} Δ chrF++"] = f"{x.delta.iloc[0]:+.2f}{star(x.p_two_sided.iloc[0])} [{x.ci95_low.iloc[0]:+.2f}, {x.ci95_high.iloc[0]:+.2f}]" if len(x) else ""
+            c = xd[(xd.dataset == d) & (xd.A == a) & (xd.B == b) & (xd.lang == "avg4")]
+            r[f"{d} Δ SSA-COMET"] = f"{c.d_ssa_comet.iloc[0]:+.4f}" if len(c) else ""
+        rows.append(r)
+    md += ["## 5. Does fine-tuning help beyond AFRIDOC? Deltas, average over am/ha/sw/zu", "",
+           "chrF++: two-sided bootstrap resampling documents (AFRIDOC 61, TICO 19) / articles (FLORES 281); * p < 0.05; 95% CI. "
+           "SSA-COMET deltas: see the per-language tests in extra_significance.csv / significance_nllb600_ft.csv.", "",
+           _md_table(pd.DataFrame(rows)), ""]
+
+    # 6. FLORES forgetting per language
+    es = rd("extra_significance.csv")
+    fl = es[(es.dataset == "flores200") & (es.lang != "avg")]
+    rows = []
+    for a, b in [("m1_mix", "zs_2b"), ("nllb600_ft", "nllb600_zs")]:
+        for m in ("chrfpp", "ssa_comet"):
+            g = fl[(fl.A == a) & (fl.B == b) & (fl.metric == m)].set_index("lang")
+            rows.append({"comparison": f"{NAMES[a]} − {NAMES[b]}", "metric": m}
+                        | {l: f"{g.loc[l, 'delta']:+g}{star(g.loc[l, 'p_holm'])}" for l in L if l in g.index})
+    md += ["## 6. FLORES-200 (general domain): fine-tuned vs its own base, per language (Holm, articles resampled)", "",
+           _md_table(pd.DataFrame(rows)), ""]
+
+    # 7. TICO-19 by source type
+    bt = rd("tico19", "by_source_type.csv")
+    g = bt.groupby(["group", "system"])[["chrfpp", "ssa_comet"]].mean().unstack("system")
+    rows = [{"TICO-19 source": grp, "n (per lang)": int(bt[bt.group == grp].n.iloc[0]),
+             "M1 − zero-shot chrF++": round(g.loc[grp, ("chrfpp", "m1_mix")] - g.loc[grp, ("chrfpp", "zs_2b")], 2),
+             "M1 − zero-shot SSA-COMET": round(g.loc[grp, ("ssa_comet", "m1_mix")] - g.loc[grp, ("ssa_comet", "zs_2b")], 4)}
+            for grp in g.index]
+    md += ["## 7. TICO-19 by source type (mean over am/ha/sw/zu)", "", _md_table(pd.DataFrame(rows)), ""]
+
+    # 8-10. number audit
+    if os.path.exists(P("number_audit", "number_summary.csv")):
+        ns = rd("number_audit", "number_summary.csv")
+        q = ns[(ns.cls == "quantity") & (ns.lang == "avg")]
+        cols = ["old_quantities_kept_%", "exact_%", "preserved_%", "wrong_value_%", "missing_%", "truncated_%", "style_diff_%"]
+        t = q[["dataset", "system", "n"] + cols].copy()
+        t["system"] = t.system.map(lambda s: NAMES.get(s, s))
+        md += ["## 8. Number audit: source quantities, average over languages", "",
+               "old_quantities_kept_% = the previous digit-only metric (segments with every quantity as digits); exact_% = the same "
+               "digit check per number; preserved_% adds format variants, Ethiopic numerals, number words, scale words and "
+               "Ethiopian-calendar years; style_diff_% = preserved but in a different form from the reference. Lexicons unverified.", "",
+               _md_table(t), ""]
+        nsig = rd("number_audit", "number_significance.csv")
+        nsig = nsig[nsig.lang == "avg"]
+        rows = [{"dataset": r.dataset, "comparison": f"{NAMES[r.A]} − {NAMES[r.B]}", "metric": r.metric + "_%",
+                 "A": r.A_rate, "B": r.B_rate, "Δ": f"{r.delta:+.2f}{star(r.p_two_sided)}", "95% CI": f"[{r.ci95_low:+.2f}, {r.ci95_high:+.2f}]"}
+                for r in nsig.itertuples()]
+        md += ["## 9. Number audit significance (quantities; documents/articles resampled; two-sided)", "", _md_table(pd.DataFrame(rows)), ""]
+        y = ns[(ns.dataset == "flores200") & (ns.lang == "yo") & (ns.cls == "quantity")]
+        cols = ["n", "old_quantities_kept_%"] + [f"{s}_%" for s in AUDIT_STATUSES]
+        t = y[["system"] + cols].copy()
+        t["system"] = t.system.map(lambda s: NAMES.get(s, s))
+        md += ["## 10. FLORES-200 Yorùbá: where do the quantities go? (status shares, %)", "", _md_table(t), ""]
+
+    # 11. tokenizer fertility
+    tf = rd("tokenizer_fertility.csv").rename(columns={"Unnamed: 0": "lang"})
+    md += ["## 11. Tokens per word on the same AFRIDOC training references", "", _md_table(tf), ""]
+    text = "\n".join(md)
+    if out_path:
+        os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(text)
+    return text
 
 
 # ----------------------------------------------------------------------------- COMET worker

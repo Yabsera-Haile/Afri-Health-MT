@@ -1,5 +1,5 @@
 {
- "_about": "Number-word lexicons for evaluate.number_forms (is a source number kept as digits, written as words, or absent?). Each language: 'sets' of value -> forms, 'rules' that compose forms (op add/sub/mul; {a}/{b} = forms of the two operands; a constant operand has an empty form), 'helper_sets' used only inside rules, 'weak' forms/sets (ambiguous words: they can confirm a value but never count as unchecked number-word evidence), 'markers' (number words whose value is not resolved -> 'word, value unchecked'), 'noprefix' forms, matching 'prefix'/'suffix' regexes, 'normalize' options and 'exclude' contexts (percent constructions). Forms are compiled from standard grammar descriptions and NOT yet checked by native speakers: see outputs/number_audit.csv.",
+ "_about": "Number-word lexicons for evaluate.number_forms (is a source number kept as digits, written as words, or absent?). Each language: 'sets' of value -> forms, 'rules' that compose forms (op add/sub/mul; {a}/{b} = forms of the two operands; a constant operand has an empty form), 'helper_sets' used only inside rules, 'weak' forms/sets (ambiguous words: they can confirm a value but never count as unchecked number-word evidence), 'markers' (number words whose value is not resolved -> 'word, value unchecked'), 'noprefix' forms, matching 'prefix'/'suffix' regexes, 'normalize' options and 'exclude' contexts (percent constructions). Forms are compiled from standard grammar descriptions and NOT yet checked by native speakers: see outputs/number_audit.csv. Every target-language lexicon is 'verified': false until checked by native speakers; 'scales' (million/billion, Swahili laki) combine with adjacent digits ('2 million', 'milioni 2'); 'half' = 0.5; 'percent_words' are unit words, not numbers. English ('en') is used for source number words. Known gaps: Roman numerals, idioms ('ground zero').",
  "am": {
   "source": "Standard Amharic cardinal and ordinal numerals (e.g. Leslau, Reference Grammar of Amharic, 1995, ch. 'Numerals'; Wiktionary 'Amharic numbers'). Homophone letters are folded (ሠ->ሰ, ሐ/ኀ->ሀ, ዐ->አ, ፀ->ጸ, ሃ->ሀ, ኣ->አ), so one spelling per word suffices. Ethiopic numerals (፲፬) are handled as digits elsewhere.",
   "normalize": {
@@ -126,6 +126,21 @@
      "አንድ ሺ",
      "አንድ ሺህ"
     ]
+   },
+   "scales": {
+    "1000000": [
+     "ሚሊዮን",
+     "አንድ ሚሊዮን"
+    ],
+    "1000000000": [
+     "ቢሊዮን",
+     "አንድ ቢሊዮን"
+    ]
+   },
+   "half": {
+    "0.5": [
+     "ግማሽ"
+    ]
    }
   },
   "rules": [
@@ -227,15 +242,34 @@
     ],
     "b_max": 30,
     "store": "years"
+   },
+   {
+    "op": "mul",
+    "template": "{b} ሚሊዮን",
+    "a": 1000000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "store": "scales_n"
+   },
+   {
+    "op": "mul",
+    "template": "{b} ቢሊዮን",
+    "a": 1000000000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "store": "scales_n"
    }
   ],
   "weak": [
    "አንድ"
   ],
-  "markers": [
-   "ሚሊዮን",
-   "ቢሊዮን"
-  ],
+  "markers": [],
   "exclude": [
    {
     "form": "መቶ",
@@ -244,6 +278,11 @@
      "ከ"
     ]
    }
+  ],
+  "verified": false,
+  "percent_words": [
+   "በመቶ",
+   "ከመቶ"
   ]
  },
  "ha": {
@@ -341,6 +380,22 @@
     "1000": [
      "dubu",
      "dubu ɗaya"
+    ]
+   },
+   "scales": {
+    "1000000": [
+     "miliyan",
+     "miliyan ɗaya"
+    ],
+    "1000000000": [
+     "biliyan",
+     "biliyan ɗaya"
+    ]
+   },
+   "half": {
+    "0.5": [
+     "rabi",
+     "rabin"
     ]
    }
   },
@@ -468,15 +523,34 @@
     ],
     "b_max": 30,
     "store": "years"
+   },
+   {
+    "op": "mul",
+    "template": "miliyan {b}",
+    "a": 1000000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "store": "scales_n"
+   },
+   {
+    "op": "mul",
+    "template": "biliyan {b}",
+    "a": 1000000000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "store": "scales_n"
    }
   ],
   "weak": [
    "ɗaya"
   ],
-  "markers": [
-   "miliyan",
-   "biliyan"
-  ],
+  "markers": [],
   "exclude": [
    {
     "form": "ɗari",
@@ -484,6 +558,12 @@
      "cikin"
     ]
    }
+  ],
+  "verified": false,
+  "percent_words": [
+   "kaso",
+   "kashi",
+   "cikin ɗari"
   ]
  },
  "sw": {
@@ -587,6 +667,25 @@
      "elfu",
      "elfu moja"
     ]
+   },
+   "scales": {
+    "100000": [
+     "laki",
+     "laki moja"
+    ],
+    "1000000": [
+     "milioni",
+     "milioni moja"
+    ],
+    "1000000000": [
+     "bilioni",
+     "bilioni moja"
+    ]
+   },
+   "half": {
+    "0.5": [
+     "nusu"
+    ]
    }
   },
   "rules": [
@@ -654,18 +753,51 @@
     ],
     "b_max": 30,
     "store": "years"
+   },
+   {
+    "op": "mul",
+    "template": "milioni {b}",
+    "a": 1000000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "store": "scales_n"
+   },
+   {
+    "op": "mul",
+    "template": "bilioni {b}",
+    "a": 1000000000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "store": "scales_n"
+   },
+   {
+    "op": "mul",
+    "template": "laki {b}",
+    "a": 100000,
+    "b": [
+     "units",
+     "tens",
+     "sub100"
+    ],
+    "store": "scales_n"
    }
   ],
   "weak": [
    "moja",
    "mmoja"
   ],
-  "markers": [
-   "milioni",
-   "bilioni",
-   "laki"
-  ],
-  "exclude": []
+  "markers": [],
+  "exclude": [],
+  "verified": false,
+  "percent_words": [
+   "asilimia"
+  ]
  },
  "yo": {
   "source": "Standard Yoruba numerals (vigesimal, with additive -lé- and subtractive -dín- forms, e.g. méjìdínlọ́gọ́rin = 80-2 = 78; Abraham, Dictionary of Modern Yoruba, 1958; Ekundayo 1977, 'Vigesimal numeral derivational morphology: Yoruba grammatical competence epitomized'). Tone marks (grave/acute/macron) and hyphens are removed before matching (under-dots are kept); this makes some words ambiguous (ogún 20 / ogun war, ìgbà time / igba 200, àrùn disease / àrún 5), which are listed as weak.",
@@ -845,6 +977,28 @@
     "20000": [
      "ọ̀kẹ́"
     ]
+   },
+   "scales": {
+    "1000000": [
+     "mílíọ̀nù",
+     "mílíọ́ọ̀nù"
+    ],
+    "1000000000": [
+     "bílíọ̀nù"
+    ]
+   },
+   "half": {
+    "0.5": [
+     "ààbọ̀",
+     "ìdajì"
+    ]
+   },
+   "ordinals": {
+    "1": [
+     "ìkíní",
+     "èkíní",
+     "kìíní"
+    ]
    }
   },
   "rules": [
@@ -934,6 +1088,18 @@
     ],
     "b_max": 30,
     "store": "years"
+   },
+   {
+    "op": "mul",
+    "template": "mílíọ̀nù {b}",
+    "a": 1000000,
+    "b": [
+     "units",
+     "tens",
+     "sub100",
+     "teens"
+    ],
+    "store": "scales_n"
    }
   ],
   "helper_sets": [
@@ -944,13 +1110,12 @@
    "ọ̀kan",
    "ení",
    "ogún",
-   "ọgbọ̀n"
+   "ọgbọ̀n",
+   "ìkíní",
+   "èkíní",
+   "kìíní"
   ],
-  "markers": [
-   "mílíọ̀nù",
-   "mílíọ́ọ̀nù",
-   "bílíọ̀nù"
-  ],
+  "markers": [],
   "exclude": [
    {
     "form": "ọgọ́rùn",
@@ -971,7 +1136,14 @@
     ]
    }
   ],
-  "removed_ambiguous": "Left out on purpose (frequent homographs once tones are stripped): àrún 5 / àrùn disease, igba 200 / ìgbà time, kan 1 / 'a', and the counting forms èjì, ẹ̀ta, ẹ̀rin, ẹ̀fà, èje, ẹ̀jọ, ẹ̀sán, ẹ̀wá (ẹ̀rín laughter, ẹ̀san revenge, ẹ̀wà beans/beauty ...)."
+  "removed_ambiguous": "Left out on purpose (frequent homographs once tones are stripped): àrún 5 / àrùn disease, igba 200 / ìgbà time, kan 1 / 'a', and the counting forms èjì, ẹ̀ta, ẹ̀rin, ẹ̀fà, èje, ẹ̀jọ, ẹ̀sán, ẹ̀wá (ẹ̀rín laughter, ẹ̀san revenge, ẹ̀wà beans/beauty ...).",
+  "verified": false,
+  "percent_words": [
+   "ìdá",
+   "nínú ọgọ́rùn"
+  ],
+  "ordinal_k_prefix": true,
+  "ordinal_note": "Ordinals: k- replaces the m- of the cardinal (mẹ́rìndínlógún 16 -> kẹrìndínlógún 16th), generated from every m- form; ìkíní/èkíní (first) listed."
  },
  "zu": {
   "source": "Standard Zulu numerals (e.g. Doke, Textbook of Zulu Grammar, 1927/1992; Poulos & Msimang, A Linguistic Analysis of Zulu, 1998). Numbers 1-5 agree with the noun class, so stems are matched at the END of a word with any prefix (ababili, amabili, ezimbili); tens/hundreds/thousands use the plural nouns amashumi/amakhulu/izinkulungwane + an agreeing unit, and 11-19 'ishumi na-'.",
@@ -1007,7 +1179,9 @@
      "ezine",
      "zine",
      "kane",
-     "nane"
+     "nane",
+     "emine",
+     "mine"
     ],
     "5": [
      "nhlanu",
@@ -1121,6 +1295,22 @@
     "1000": [
      "nkulungwane"
     ]
+   },
+   "scales": {
+    "1000000": [
+     "sigidi",
+     "zigidi"
+    ],
+    "1000000000": [
+     "zigidigidi",
+     "bhiliyoni"
+    ]
+   },
+   "half": {
+    "0.5": [
+     "uhhafu",
+     "ingxenye"
+    ]
    }
   },
   "rules": [
@@ -1158,6 +1348,13 @@
     "a": 1000,
     "b": "u10",
     "store": "thousands"
+   },
+   {
+    "op": "mul",
+    "template": "zigidi {b}",
+    "a": 1000000,
+    "b": "u10",
+    "store": "scales_n"
    }
   ],
   "helper_sets": [
@@ -1174,7 +1371,10 @@
    "zine",
    "kane",
    "nane",
-   "iqanda"
+   "iqanda",
+   "ingxenye",
+   "mine",
+   "ngekhulu"
   ],
   "noprefix": [
    "ikhulu",
@@ -1183,10 +1383,391 @@
   "markers": [
    "mashumi",
    "makhulu",
-   "zinkulungwane",
-   "gidi"
+   "zinkulungwane"
   ],
   "exclude": [],
-  "removed_ambiguous": "Left out on purpose: nye/kunye (1) = 'and/with/together' (kanye); bare khulu (100) = '-khulu' big / kakhulu very."
+  "removed_ambiguous": "Left out on purpose: nye/kunye (1) = 'and/with/together' (kanye); bare khulu (100) = '-khulu' big / kakhulu very.",
+  "verified": false,
+  "percent_words": [
+   "phesenti"
+  ]
+ },
+ "en": {
+  "source": "English cardinal numerals (source side; reported as class source_word, kept out of the digit-based headline).",
+  "verified": true,
+  "normalize": {},
+  "prefix": "",
+  "suffix": "",
+  "sets": {
+   "zero": {
+    "0": [
+     "zero"
+    ]
+   },
+   "units": {
+    "1": [
+     "one"
+    ],
+    "2": [
+     "two"
+    ],
+    "3": [
+     "three"
+    ],
+    "4": [
+     "four"
+    ],
+    "5": [
+     "five"
+    ],
+    "6": [
+     "six"
+    ],
+    "7": [
+     "seven"
+    ],
+    "8": [
+     "eight"
+    ],
+    "9": [
+     "nine"
+    ]
+   },
+   "teens": {
+    "10": [
+     "ten"
+    ],
+    "11": [
+     "eleven"
+    ],
+    "12": [
+     "twelve",
+     "dozen",
+     "a dozen"
+    ],
+    "13": [
+     "thirteen"
+    ],
+    "14": [
+     "fourteen"
+    ],
+    "15": [
+     "fifteen"
+    ],
+    "16": [
+     "sixteen"
+    ],
+    "17": [
+     "seventeen"
+    ],
+    "18": [
+     "eighteen"
+    ],
+    "19": [
+     "nineteen"
+    ]
+   },
+   "tens": {
+    "20": [
+     "twenty"
+    ],
+    "30": [
+     "thirty"
+    ],
+    "40": [
+     "forty"
+    ],
+    "50": [
+     "fifty"
+    ],
+    "60": [
+     "sixty"
+    ],
+    "70": [
+     "seventy"
+    ],
+    "80": [
+     "eighty"
+    ],
+    "90": [
+     "ninety"
+    ]
+   },
+   "hundreds": {
+    "100": [
+     "hundred",
+     "a hundred",
+     "one hundred"
+    ]
+   },
+   "thousands": {
+    "1000": [
+     "thousand",
+     "a thousand",
+     "one thousand"
+    ]
+   },
+   "scales": {
+    "1000000": [
+     "million",
+     "a million",
+     "one million"
+    ],
+    "1000000000": [
+     "billion",
+     "a billion",
+     "one billion"
+    ],
+    "1000000000000": [
+     "trillion",
+     "a trillion",
+     "one trillion"
+    ]
+   },
+   "half": {
+    "0.5": [
+     "half",
+     "a half",
+     "one half"
+    ]
+   },
+   "ordinals": {
+    "1": [
+     "first"
+    ],
+    "2": [
+     "second"
+    ],
+    "3": [
+     "third"
+    ],
+    "4": [
+     "fourth"
+    ],
+    "5": [
+     "fifth"
+    ],
+    "6": [
+     "sixth"
+    ],
+    "7": [
+     "seventh"
+    ],
+    "8": [
+     "eighth"
+    ],
+    "9": [
+     "ninth"
+    ],
+    "10": [
+     "tenth"
+    ],
+    "11": [
+     "eleventh"
+    ],
+    "12": [
+     "twelfth"
+    ],
+    "13": [
+     "thirteenth"
+    ],
+    "14": [
+     "fourteenth"
+    ],
+    "15": [
+     "fifteenth"
+    ],
+    "16": [
+     "sixteenth"
+    ],
+    "17": [
+     "seventeenth"
+    ],
+    "18": [
+     "eighteenth"
+    ],
+    "19": [
+     "nineteenth"
+    ],
+    "20": [
+     "twentieth"
+    ],
+    "30": [
+     "thirtieth"
+    ],
+    "40": [
+     "fortieth"
+    ],
+    "50": [
+     "fiftieth"
+    ],
+    "60": [
+     "sixtieth"
+    ],
+    "70": [
+     "seventieth"
+    ],
+    "80": [
+     "eightieth"
+    ],
+    "90": [
+     "ninetieth"
+    ],
+    "100": [
+     "hundredth"
+    ],
+    "1000": [
+     "thousandth"
+    ]
+   },
+   "ordinal_units": {
+    "1": [
+     "first"
+    ],
+    "2": [
+     "second"
+    ],
+    "3": [
+     "third"
+    ],
+    "4": [
+     "fourth"
+    ],
+    "5": [
+     "fifth"
+    ],
+    "6": [
+     "sixth"
+    ],
+    "7": [
+     "seventh"
+    ],
+    "8": [
+     "eighth"
+    ],
+    "9": [
+     "ninth"
+    ]
+   }
+  },
+  "rules": [
+   {
+    "op": "add",
+    "template": "{a}-{b}",
+    "a": "tens",
+    "b": "units",
+    "store": "sub100"
+   },
+   {
+    "op": "add",
+    "template": "{a} {b}",
+    "a": "tens",
+    "b": "units",
+    "store": "sub100"
+   },
+   {
+    "op": "mul",
+    "template": "{b} hundred",
+    "a": 100,
+    "b": "units",
+    "b_values": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "store": "hundreds"
+   },
+   {
+    "op": "mul",
+    "template": "{b} thousand",
+    "a": 1000,
+    "b": [
+     "units",
+     "teens",
+     "tens"
+    ],
+    "store": "thousands"
+   },
+   {
+    "op": "mul",
+    "template": "{b} million",
+    "a": 1000000,
+    "b": [
+     "units",
+     "teens",
+     "tens"
+    ],
+    "store": "scales_n"
+   },
+   {
+    "op": "mul",
+    "template": "{b} billion",
+    "a": 1000000000,
+    "b": [
+     "units",
+     "teens",
+     "tens"
+    ],
+    "store": "scales_n"
+   },
+   {
+    "op": "add",
+    "template": "{a}-{b}",
+    "a": "tens",
+    "b": "ordinal_units",
+    "store": "ordinals"
+   },
+   {
+    "op": "add",
+    "template": "{a} {b}",
+    "a": "tens",
+    "b": "ordinal_units",
+    "store": "ordinals"
+   },
+   {
+    "op": "add",
+    "template": "{a} and {b}",
+    "a": "hundreds",
+    "b": [
+     "units",
+     "teens",
+     "tens",
+     "sub100"
+    ],
+    "store": "hundreds_and"
+   },
+   {
+    "op": "mul",
+    "template": "{b} trillion",
+    "a": 1000000000000,
+    "b": [
+     "units",
+     "teens",
+     "tens"
+    ],
+    "store": "scales_n"
+   }
+  ],
+  "weak": [
+   "one",
+   "half",
+   "a half",
+   "first",
+   "second"
+  ],
+  "markers": [],
+  "exclude": [],
+  "percent_words": [
+   "percent",
+   "per cent"
+  ],
+  "helper_sets": [
+   "ordinal_units"
+  ]
  }
 }
