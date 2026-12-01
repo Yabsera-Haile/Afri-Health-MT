@@ -1,0 +1,39 @@
+sample_id,reviewed_status,label,reason
+afridoc_sent|nllb600_ft|ha|905|0,word_form,correct,"uku = 3, correct"
+flores200|nllb600_zs|ha|244|0,word_form,correct,"uku = 3, correct"
+afridoc_validation|nllb600_zs|ha|87|1,missing,error,range 3-14% merged into 314%: 14 lost
+afridoc_validation|nllb600_zs|ha|208|1,missing,error,range 5-29 merged into 529
+afridoc_validation|nllb600_zs|ha|250|4,missing,error,range 5-10% merged into 510%
+afridoc_validation|nllb600_zs|ha|659|0,wrong_value,error,range 1-4 merged into 14
+flores200|nllb600_zs|ha|479|3,wrong_value,error,range 1000-1300 merged into 10001300
+afridoc_sent|nllb600_zs|ha|1048|0,wrong_value,error,duration 3'19'' written as 319
+afridoc_chunk|zs_2b|ha|13|1,truncated,error,output stops at the length limit before the number
+flores200|nllb600_ft|ha|737|0,format_variant,correct,06:30 written as 6:30
+afridoc_sent|nllb600_zs|sw|207|1,missing,error,range 7-17 merged into 717
+afridoc_validation|nllb600_ft|sw|250|5,missing,error,range 10-25% merged into 1025% (NLLB-ft too)
+afridoc_chunk|zs_2b|sw|327|6,missing,error,11.6 absent from the output numbers; the reference keeps it
+afridoc_validation|nllb600_zs|sw|659|1,wrong_value,error,ranges 1-4 / 5-9 merged into 14 / 59
+tico19|nllb600_zs|sw|960|0,wrong_value,error,range 62-71% merged into 6271%
+tico19|nllb600_ft|sw|1253|0,wrong_value,error,range 50-60% merged into 5060% (NLLB-ft too)
+tico19|zs_2b|sw|456|2,truncated,error,decoding loop until the length limit
+flores200|nllb600_zs|sw|50|0,format_variant,correct,12.00 written as 12
+afridoc_validation|nllb600_zs|yo|133|1,word_form,correct,"word for 3 in '1 in 3', correct"
+afridoc_sent|nllb600_zs|yo|1361|0,word_form,correct,"'3 million' as Yoruba million + three, correct"
+flores200|m1_mix|yo|83|1,missing,error,20 feet rendered as 6 feet: wrong value (status before the class-order fix)
+afridoc_chunk|m1_mix|yo|344|2,missing,error,parenthetical containing 28 dropped
+afridoc_validation|nllb600_zs|yo|255|1,missing,error,range 7-14 merged into 714
+afridoc_validation|nllb600_zs|yo|889|0,wrong_value,extractor_bug,'million eleven' = 11 million is correct; lexicon lacked scale + 11-99 (fixed)
+afridoc_validation|nllb600_zs|yo|279|0,wrong_value,error,70% rendered as 7%
+afridoc_validation|nllb600_zs|yo|219|0,wrong_value,error,65 km/h rendered as 45
+afridoc_sent|nllb600_zs|yo|1103|3,truncated,error,decoding loop until the length limit
+flores200|nllb600_ft|yo|50|0,format_variant,correct,12.00 written as 12:00
+afridoc_chunk|m1_mix|zu|148|1,word_form,correct,"3 (months) as a Zulu number word, correct"
+tico19|m1_mix|zu|478|1,word_form,correct,"2 weeks as a Zulu number word, correct"
+afridoc_chunk|zs_2b|zu|217|3,missing,error,4th dropped; the reference uses a Zulu ordinal not in the lexicon
+flores200|nllb600_zs|zu|274|0,missing,error,a whole sentence (with 36 and 116) not translated
+afridoc_chunk|zs_2b|zu|367|9,missing,error,84 absent from the output numbers; the reference keeps it
+afridoc_sent|nllb600_zs|zu|897|1,wrong_value,error,90 rendered as 19
+afridoc_validation|nllb600_ft|zu|250|2,wrong_value,error,range 10-25% merged into 1025% (NLLB-ft too)
+flores200|nllb600_zs|zu|479|3,wrong_value,error,1000-1300 merged into 10001300; matched word means 'in the century' (now weak)
+afridoc_chunk|zs_2b|zu|222|5,truncated,error,decoding loop until the length limit
+flores200|zs_2b|zu|50|0,format_variant,correct,12.00 written as 12: 00
