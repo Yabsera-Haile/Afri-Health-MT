@@ -1,0 +1,233 @@
+{
+  "ingested_utc": "2026-12-02T17:03:55+00:00",
+  "files": {
+    "afridoc_full_outputs.xlsx": {
+      "modified_utc": "2026-12-01T12:58:31+00:00"
+    },
+    "Health_Translation _1stDec26_Result_Sheet.xlsx": {
+      "modified_utc": "2026-12-01T12:34:53+00:00"
+    }
+  },
+  "prompt": {
+    "prompt_name": "WMT24++",
+    "prompt_text": null,
+    "decoding": null,
+    "reasoning_settings": null,
+    "model_versions": null,
+    "dates": null,
+    "refusal_handling": null,
+    "post_processing": null,
+    "status": "requested from the collaborator (2026-12-02)"
+  },
+  "sheets": [
+    {
+      "sheet": "sw_nllb-3.3b",
+      "lang": "sw",
+      "system": "ext_nllb_3_3b",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Swahili reference",
+        "output": "nllb-3.3b output"
+      }
+    },
+    {
+      "sheet": "sw_afrinllb-600m",
+      "lang": "sw",
+      "system": "ext_afrinllb_600m",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Swahili reference",
+        "output": "afrinllb-600m output"
+      }
+    },
+    {
+      "sheet": "sw_afriquegemma-12b",
+      "lang": "sw",
+      "system": "ext_afriquegemma_12b",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Swahili reference",
+        "output": "afriquegemma-12b output"
+      }
+    },
+    {
+      "sheet": "sw_qwen3.5-4b",
+      "lang": "sw",
+      "system": "ext_qwen3_5_4b",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Swahili reference",
+        "output": "qwen3.5-4b output"
+      }
+    },
+    {
+      "sheet": "sw_llama-3.2-3b",
+      "lang": "sw",
+      "system": "ext_llama_3_2_3b",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Swahili reference",
+        "output": "llama-3.2-3b output"
+      }
+    },
+    {
+      "sheet": "sw_gemini-2.5-pro",
+      "lang": "sw",
+      "system": "ext_gemini_2_5_pro",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Swahili reference",
+        "output": "gemini-2.5-pro output"
+      }
+    },
+    {
+      "sheet": "sw_gemini-3.8-flash",
+      "lang": "sw",
+      "system": "ext_gemini_3_8_flash",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Swahili reference",
+        "output": "gemini-3.8-flash output"
+      }
+    },
+    {
+      "sheet": "sw_gpt-6-sol",
+      "lang": "sw",
+      "system": "ext_gpt_6_sol",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Swahili reference",
+        "output": "gpt-6-sol output"
+      }
+    },
+    {
+      "sheet": "am_nllb-3.3b",
+      "lang": "am",
+      "system": "ext_nllb_3_3b",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Amharic reference",
+        "output": "nllb-3.3b output"
+      }
+    },
+    {
+      "sheet": "am_afrinllb-600m",
+      "lang": "am",
+      "system": "ext_afrinllb_600m",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Amharic reference",
+        "output": "afrinllb-600m output"
+      }
+    },
+    {
+      "sheet": "am_afriquegemma-12b",
+      "lang": "am",
+      "system": "ext_afriquegemma_12b",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Amharic reference",
+        "output": "afriquegemma-12b output"
+      }
+    },
+    {
+      "sheet": "am_qwen3.5-4b",
+      "lang": "am",
+      "system": "ext_qwen3_5_4b",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Amharic reference",
+        "output": "qwen3.5-4b output"
+      }
+    },
+    {
+      "sheet": "am_llama-3.2-3b",
+      "lang": "am",
+      "system": "ext_llama_3_2_3b",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Amharic reference",
+        "output": "llama-3.2-3b output"
+      }
+    },
+    {
+      "sheet": "am_gemini-2.5-pro",
+      "lang": "am",
+      "system": "ext_gemini_2_5_pro",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Amharic reference",
+        "output": "gemini-2.5-pro output"
+      }
+    },
+    {
+      "sheet": "am_gemini-3.8-flash",
+      "lang": "am",
+      "system": "ext_gemini_3_8_flash",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Amharic reference",
+        "output": "gemini-3.8-flash output"
+      }
+    },
+    {
+      "sheet": "am_gpt-6-sol",
+      "lang": "am",
+      "system": "ext_gpt_6_sol",
+      "rows": 1982,
+      "columns": {
+        "id": "id",
+        "doc": "doc",
+        "source": "English source",
+        "reference": "Amharic reference",
+        "output": "gpt-6-sol output"
+      }
+    }
+  ],
+  "hit_limit": "unknown (None)"
+}

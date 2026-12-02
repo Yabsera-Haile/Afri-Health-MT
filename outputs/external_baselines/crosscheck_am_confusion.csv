@@ -1,0 +1,6 @@
+audit,CALENDAR_CONFUSION,MAGNITUDE_ERROR,NUMBER_CHANGED,NUMBER_FORMAT,NUMBER_MERGE,NUMBER_SWAP,UNIT_SWAP,none,type_only
+added,7,1,0,1,2,0,0,31,1
+calendar_error,54,0,0,0,0,0,0,2,0
+missing,6,1,2,0,3,0,0,107,6
+none,3,1,4,3,0,2,2,959,16
+wrong_value,7,2,2,1,1,1,0,10,3
