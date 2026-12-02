@@ -26,3 +26,8 @@ notebooks/
 outputs/*_details.jsonl
 outputs/*.before_regen
 outputs/comet_*.json
+
+# external baselines (collaborator): third-party outputs + AFRIDOC text, Drive only until agreed
+outputs/ext_*
+outputs/external/
+data/external/

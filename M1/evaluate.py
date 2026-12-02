@@ -752,9 +752,14 @@ def number_audit(sets, n_per_lang=50, seed=42, cls="quantity", a="zs_2b", b="m1_
 # misses (format variants, Ethiopic numerals, number words, scale words, Ethiopian-calendar years) and
 # (c) extractor errors (audit sample + score_number_audit). numbers_kept / quantities_kept_% are unchanged.
 AUDIT_STATUSES = ("exact", "format_variant", "ethiopic", "word_form", "scale_variant", "calendar_converted",
-                  "truncated", "wrong_value", "missing")
-PRESERVED_STATUSES = AUDIT_STATUSES[:6]
-ERROR_STATUSES = ("truncated", "wrong_value", "missing")
+                  "calendar_converted_unmarked", "calendar_error", "truncated", "wrong_value", "missing")
+PRESERVED_STATUSES = ("exact", "format_variant", "ethiopic", "word_form", "scale_variant", "calendar_converted")
+ERROR_STATUSES = ("calendar_error", "truncated", "wrong_value", "missing")
+# Amharic year shifted by 7/8 WITHOUT a calendar marker: may be a correct Ethiopian-calendar rendering or a
+# misleading one -> its own status, in neither the preserved nor the error totals; every case goes to the audit.
+UNCLEAR_STATUSES = ("calendar_converted_unmarked",)
+_EC_AFTER = re.compile(r"^\s{0,2}[ዓዐ]\s?[./]?\s?ም")                 # ዓ.ም. / ዓ/ም / ዓም : Ethiopian calendar
+_GC_MARK = re.compile(r"እ\s?\.?\s?[ኤአ]\s?\.?\s?አ")                 # እ.ኤ.አ. / እ.አ.አ / እኤአ : Gregorian
 _SCALE_VALUES = (100_000, 1_000_000, 1_000_000_000)
 _RANGE_GAP = re.compile(r"\s?(?:[-–—]|to)\s?")
 
@@ -872,6 +877,13 @@ def extract_numbers(text, lang, source=False):
                 m_["cls"] = "year" if is_year else "quantity"
         else:
             m_["cls"] = "year" if is_year else "quantity"
+        # Amharic calendar marker: EC = ዓ.ም. right after the number; GC = እ.ኤ.አ. just before or after it
+        m_["cal"] = None
+        if lang == "am" and v is not None:
+            if _EC_AFTER.match(raw[m_["end"]:m_["end"] + 8]):
+                m_["cal"] = "EC"
+            elif _GC_MARK.search(raw[max(0, m_["start"] - 12):m_["start"]]) or _GC_MARK.match(raw[m_["end"]:m_["end"] + 10].lstrip()):
+                m_["cal"] = "GC"
     return ments
 
 
@@ -885,7 +897,9 @@ def align_numbers(src, out, lang, hit_limit=False):
     source numbers so that no output mention is used twice:
       exact (same canonical digits, = the old digit check) > format_variant (same value, other digit format)
       > ethiopic > word_form > scale_variant ('2 million' <-> '2,000,000' / 'milioni 2')
-      > calendar_converted (Amharic years: Y-7 or Y-8) > truncated (output hit the length limit and the number
+      > calendar_converted (Amharic years: Y-7/Y-8 marked ዓ.ም.) > calendar_converted_unmarked (Y-7/Y-8 without a
+      marker: neither preserved nor error) > calendar_error (Y itself marked ዓ.ም., i.e. a Gregorian number labelled
+      Ethiopian calendar) > truncated (output hit the length limit and the number
       comes after the last source number found) > wrong_value (an unused output number of the same class)
       > missing.
     Returns (rows, added): rows = [{k, value, cls, unit, src_surface, src_form, status, out_surface, out_form,
@@ -902,16 +916,22 @@ def align_numbers(src, out, lang, hit_limit=False):
     def first(pred):
         return next((j for j, o in enumerate(O) if j not in used and pred(o)), None)
 
+    am_year = lambda s: lang == "am" and s["cls"] == "year"
+    ec = lambda o: o.get("cal") == "EC"
+    shifted = lambda s, o: any(_close(o["value"], s["value"] - d) for d in (7, 8))
     passes = [
         ("exact", lambda s, o: o["form"] in ("digit", "scale_combo") and s["canon"] is not None and o["canon"] == s["canon"]
-                               and (s["alt"] is None or o["form"] != "scale_combo" or _close(s["alt"], o["alt"]))),
+                               and (s["alt"] is None or o["form"] != "scale_combo" or _close(s["alt"], o["alt"]))
+                               and not (am_year(s) and ec(o))),
         ("format_variant", lambda s, o: o["form"] in ("digit", "scale_combo") and _close(o["value"], s["value"])
-                                        and (o["alt"] is None or s["alt"] is None or _close(o["alt"], s["alt"]))),
-        ("ethiopic", lambda s, o: o["form"] == "ethiopic" and _close(o["value"], s["value"])),
+                                        and (o["alt"] is None or s["alt"] is None or _close(o["alt"], s["alt"]))
+                                        and not (am_year(s) and ec(o))),
+        ("ethiopic", lambda s, o: o["form"] == "ethiopic" and _close(o["value"], s["value"]) and not (am_year(s) and ec(o))),
         ("word_form", lambda s, o: o["form"] == "word" and _close(o["value"], s["value"] if s["alt"] is None else s["alt"])),
         ("scale_variant", lambda s, o: _close(o["value"], s["alt"]) or _close(o["alt"], s["value"]) or _close(o["alt"], s["alt"])),
-        ("calendar_converted", lambda s, o: lang == "am" and s["cls"] == "year"
-                                            and any(_close(o["value"], s["value"] - d) for d in (7, 8))),
+        ("calendar_converted", lambda s, o: am_year(s) and shifted(s, o) and ec(o)),
+        ("calendar_converted_unmarked", lambda s, o: am_year(s) and shifted(s, o) and o.get("cal") is None),
+        ("calendar_error", lambda s, o: am_year(s) and _close(o["value"], s["value"]) and ec(o)),
     ]
     order = sorted(range(len(S)), key=lambda i: S[i]["cls"] == "source_word")   # headline classes first
     for status, pred in passes:
@@ -1102,7 +1122,11 @@ def _suggest_label(r):
     if st == "word_form":
         return ("unclear", "matched an ambiguous number word") if r.get("out_weak") else ("correct", "number word with the same value")
     if st == "calendar_converted":
-        return "unclear", "year minus 7/8 found: check it is an Ethiopian-calendar year"
+        return "correct", "year minus 7/8 marked as Ethiopian calendar (ዓ.ም.)"
+    if st == "calendar_converted_unmarked":
+        return "unclear", "year minus 7/8 WITHOUT a calendar marker: correct conversion or misleading? (human decision)"
+    if st == "calendar_error":
+        return "error", "the Gregorian year itself labelled as Ethiopian calendar (ዓ.ም.)"
     if st == "truncated":
         return "error", "output hit the length limit before this number"
     if st == "wrong_value":
@@ -1115,7 +1139,8 @@ def _suggest_label(r):
     return "unclear", ""
 
 
-def number_audit_sample(details, segs, n_per_cell=25, n_exact=5, seed=0, manual=None):
+def number_audit_sample(details, segs, n_per_cell=25, n_exact=5, seed=0, manual=None, take_all=UNCLEAR_STATUSES,
+                        extra=None):
     """
     Stratified audit sample by dataset x language x status: up to n_per_cell rows of every non-exact status,
     n_exact exact rows per (dataset, language) to catch extractor false positives. Columns: sample_id, dataset,
@@ -1135,7 +1160,7 @@ def number_audit_sample(details, segs, n_per_cell=25, n_exact=5, seed=0, manual=
     for (ds, lang, st), rs in sorted(cells.items()):
         rs = sorted(rs, key=lambda r: (r["system"], r["row_id"], r["k"]))
         rng.shuffle(rs)
-        chosen = rs[:n_exact if st == "exact" else n_per_cell]
+        chosen = rs if st in take_all else rs[:n_exact if st == "exact" else n_per_cell]
         ids = {sid(r) for r in chosen}
         chosen += [r for k, r in forced.items() if k not in ids and r["dataset"] == ds and r["lang"] == lang and r["status"] == st]
         for r in chosen:
@@ -1157,7 +1182,10 @@ def number_audit_sample(details, segs, n_per_cell=25, n_exact=5, seed=0, manual=
                     why += f" [reviewer label '{m_[0]}' was for status {m_[2]}: re-review]"
             row |= {"suggested_label": lab, "reason": why, "human_label": "", "note": ""}
             rows.append(row)
-    return pd.DataFrame(rows)
+    df = pd.DataFrame(rows).assign(sample_source="stratified")
+    if extra is not None and len(extra):        # e.g. disagreements with external annotations
+        df = pd.concat([df, extra.assign(sample_source=extra.get("sample_source", "extra"))], ignore_index=True)
+    return df
 
 
 def score_number_audit(paths, summary=None):
@@ -1174,7 +1202,7 @@ def score_number_audit(paths, summary=None):
     files = [f for p in ([paths] if isinstance(paths, str) else paths) for f in sorted(_glob.glob(p))]
     df = pd.concat([pd.read_csv(f, keep_default_na=False, dtype=str) for f in files], ignore_index=True)
     df["label_fallback"] = df.human_label.where(df.human_label.str.strip() != "", df.suggested_label)
-    expect = lambda st: "correct" if st in PRESERVED_STATUSES else "error"
+    expect = lambda st: "correct" if st in PRESERVED_STATUSES else ("error" if st in ERROR_STATUSES else None)
     out = []
     for (ds, lang, st), g in df.groupby(["dataset", "lang", "auto_status"]):
         r = {"dataset": ds, "lang": lang, "auto_status": st, "n": len(g)}
@@ -1182,7 +1210,7 @@ def score_number_audit(paths, summary=None):
             lab = g[col].str.strip()
             lab = lab[(lab != "") & (lab != "unclear")]
             r[f"n_labelled_{name}"] = len(lab)
-            r[f"precision_{name}"] = round(float((lab == expect(st)).mean()), 3) if len(lab) else None
+            r[f"precision_{name}"] = round(float((lab == expect(st)).mean()), 3) if len(lab) and expect(st) else None
             r[f"share_correct_{name}"] = round(float((lab == "correct").mean()), 3) if len(lab) else None
         out.append(r)
     prec = pd.DataFrame(out)
@@ -1719,6 +1747,8 @@ def evaluate_language(outputs, lang, units_ds, docs_ds, doc_of=None, glotlid=Non
     cov = [coverage_flags(h, r, o.get("hit_limit")) for h, r, o in zip(hyps, refs, outs)]
     for k in ["empty", "hit_limit", "bad_length", "repetition", "degenerate"]:
         res[f"{k}_%"] = round(100 * sum(c[k] for c in cov) / len(cov), 2)
+    if all(o.get("hit_limit") is None for o in outs):      # external outputs: generation length limit unknown
+        res["hit_limit_%"] = None
     res["repetition_ref_%"] = round(100 * sum(max_ngram_repeat(norm(r)) >= 3 for r in refs) / len(refs), 2)
     res["degenerate_ref_%"] = pct([is_degenerate(r) for r in refs])
 
@@ -2764,11 +2794,12 @@ def m2_report(sets, out_dir, comet=False, comet_cache=None, n=1000, seed=42, gat
                 res = comet_for_system(o, units, langs=langs, models={"ssa_comet": SSA_COMET_REF},
                                        cache_path=comet_cache(ds, s) if comet_cache else None, dataset=S.get("comet_dataset"))
                 seg[s] = {l: res[l]["ssa_comet"]["segments"] for l in res}
-        nums = None
+        nums, years = None, None
         if outs:        # full number audit (quantities): exact_% kept beside preserved / wrong_value / missing
             det = [r for s_, o in outs.items() for r in number_audit_details(o, units, langs, ds, s_)[0]]
             nums = number_summary(det, [{"dataset": ds, "system": r["system"], "lang": r["lang"], "added_not_in_ref": 0}
                                         for r in det])
+            years = nums[nums.cls == "year"]
             nums = nums[nums.cls == "quantity"]
         for s in M2_REPORT_SYSTEMS:
             if s not in outs:
@@ -2786,6 +2817,9 @@ def m2_report(sets, out_dir, comet=False, comet_cache=None, n=1000, seed=42, gat
                     nr = nums[(nums.system == s) & (nums.lang == l)]
                     r |= {f"qty_{k}_%": (nr[f"{k}_%"].iloc[0] if len(nr) else None)
                           for k in ("exact", "preserved", "wrong_value", "missing")}
+                    yr = years[(years.system == s) & (years.lang == l)]
+                    r |= {f"year_{k}_%": (yr[f"{k}_%"].iloc[0] if len(yr) else None)
+                          for k in ("calendar_error", "calendar_converted_unmarked")}
                 if s == "m2_gated":
                     r["gate_fallback_%"] = gate_share.get(l)
                 per.append(r)
@@ -2860,6 +2894,204 @@ def m2_report(sets, out_dir, comet=False, comet_cache=None, n=1000, seed=42, gat
     with open(os.path.join(out_dir, "m2_report.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(md))
     return {"scores": scores, "deltas": deltas, "edits": edits}
+
+
+# ----------------------------------------------------------------------------- external baselines (collaborator)
+# Third-party outputs on the AFRIDOC-MT health test (am, sw): kept on Drive only until the collaborator agrees.
+EXTERNAL_PROMPT_INFO = {"prompt_name": "WMT24++", "prompt_text": None, "decoding": None, "reasoning_settings": None,
+                        "model_versions": None, "dates": None, "refusal_handling": None, "post_processing": None,
+                        "status": "requested from the collaborator (2026-12-02)"}
+NUMBER_ERROR_TAGS = ("NUMBER_CHANGED", "NUMBER_MERGE", "NUMBER_SWAP", "MAGNITUDE_ERROR", "UNIT_SWAP", "NUMBER_FORMAT",
+                     "NUMBER_INVENTED", "CALENDAR_CONFUSION", "DOSE_ERROR")
+NUMBER_ERROR_TYPES = ("quantity or unit", "time or date")
+_ZW_CTRL = re.compile(r"[​‌‍⁠﻿\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def _clean_cmp(t):
+    """Comparison form: our data cleaning (zero-width / control chars removed) + norm()."""
+    return norm(_ZW_CTRL.sub("", str(t or "")))
+
+
+def _sys_key(name):
+    return re.sub(r"[^0-9a-z]+", "", str(name).lower())
+
+
+def ext_system_name(name):
+    """'gemini-2.5-pro' / 'Gemini 2.5 Pro' -> 'ext_gemini_2_5_pro'."""
+    return "ext_" + re.sub(r"[^0-9a-z]+", "_", str(name).lower()).strip("_")
+
+
+def _find_col(cols, *keys, exclude=()):
+    for c in cols:
+        n = str(c).strip().lower()
+        if any(k(n) if callable(k) else k == n for k in keys) and c not in exclude:
+            return c
+    return None
+
+
+def load_external_outputs(xlsx_path, units_ds, docs_ds, langs=("am", "sw"), systems=None, out_dir=None):
+    """
+    Collaborator's output workbook (sheets '{lang}_{system}', 1,982 rows: id t00000.., doc d0.., English source,
+    reference, output) -> our output records per system ('ext_<system>'), matched by language and position.
+      - asserts the English source equals ours after norm() (raises, listing the rows) and the doc ids match
+        our document mapping;
+      - reports every row where their reference differs from our cleaned reference (we score against OURS);
+      - line breaks inside an output -> space; empty outputs stay empty and are flagged (empty_output);
+      - hit_limit = None (unknown).
+    Returns ({system: outputs}, report {"ref_mismatches", "empty_outputs", "sheets"} as DataFrames/lists).
+    out_dir: writes <out_dir>/<system>_sent.jsonl (Drive only: third-party outputs + AFRIDOC text).
+    """
+    import pandas as pd
+    U = units_ds.to_list() if hasattr(units_ds, "to_list") else list(units_ds)
+    doc_of = map_rows_to_docs([u["en"] for u in U], docs_ds["en"])
+    xl = pd.ExcelFile(xlsx_path)
+    res, ref_mm, empties, src_mm, doc_mm, sheets = {}, [], [], [], [], []
+    for sheet in xl.sheet_names:
+        m = re.match(r"^\s*(am|ha|sw|yo|zu)_(.+?)\s*$", sheet)
+        if not m or m.group(1) not in langs or (systems and m.group(2) not in systems):
+            continue
+        lang, system = m.group(1), m.group(2)
+        key = ext_system_name(system)
+        df = xl.parse(sheet, dtype=str, keep_default_na=False)
+        cols = list(df.columns)
+        c_id = _find_col(cols, "id")
+        c_doc = _find_col(cols, lambda n: n.startswith("doc"))
+        c_src = _find_col(cols, lambda n: "source" in n or "english" in n or n in ("en", "src"))
+        c_ref = _find_col(cols, lambda n: "ref" in n)
+        c_out = _find_col(cols, lambda n: any(k in n for k in ("output", "translation", "hypothesis", "mt")), exclude=(c_src, c_ref))
+        if None in (c_id, c_doc, c_src, c_ref, c_out):
+            raise ValueError(f"{sheet}: could not identify columns in {cols}")
+        if len(df) != len(U):
+            raise ValueError(f"{sheet}: {len(df)} rows, expected {len(U)}")
+        outs = res.setdefault(key, [])
+        for i, r in enumerate(df.to_dict("records")):
+            row = int(re.sub(r"\D", "", r[c_id]))
+            if row != i:
+                raise ValueError(f"{sheet}: row {i} has id {r[c_id]}")
+            if _clean_cmp(r[c_src]) != _clean_cmp(U[row]["en"]):
+                src_mm.append({"sheet": sheet, "row_id": row, "theirs": r[c_src], "ours": U[row]["en"]})
+            if int(re.sub(r"\D", "", r[c_doc]) or -1) != doc_of[row]:
+                doc_mm.append({"sheet": sheet, "row_id": row, "theirs": r[c_doc], "ours": doc_of[row]})
+            if _clean_cmp(r[c_ref]) != _clean_cmp(U[row][lang]):
+                ref_mm.append({"sheet": sheet, "lang": lang, "row_id": row, "theirs": r[c_ref], "ours": U[row][lang]})
+            hyp = re.sub(r"[\r\n  ]+", " ", str(r[c_out]))
+            empty = hyp.strip() == ""
+            if empty:
+                empties.append({"system": key, "lang": lang, "row_id": row, "source": U[row]["en"]})
+            outs.append({"id": f"sent-{row}-en-{lang}", "row_id": row, "trg": lang, "level": "sent", "hypothesis": hyp,
+                         "n_gen_tokens": None, "hit_limit": None, "empty_output": empty, "system": key})
+        sheets.append({"sheet": sheet, "lang": lang, "system": key, "rows": len(df),
+                       "columns": {"id": c_id, "doc": c_doc, "source": c_src, "reference": c_ref, "output": c_out}})
+    if src_mm or doc_mm:
+        raise ValueError(f"{len(src_mm)} source and {len(doc_mm)} document mismatches, e.g. {(src_mm + doc_mm)[:3]}")
+    ref_df = pd.DataFrame(ref_mm, columns=["sheet", "lang", "row_id", "theirs", "ours"])
+    # one row per (lang, row_id): the reference differences are the same in every system's sheet
+    ref_df = ref_df.drop_duplicates(["lang", "row_id"]).drop(columns="sheet").reset_index(drop=True)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+        for key, outs in res.items():
+            save_outputs(outs, os.path.join(out_dir, f"{key}_sent.jsonl"))
+    return res, {"ref_mismatches": ref_df, "empty_outputs": pd.DataFrame(empties), "sheets": sheets}
+
+
+def holm_within(table, by=("lang", "metric"), p_col="p_two_sided", out_col="p_holm_within", skip_lang="avg"):
+    """Holm correction across the rows of each group (e.g. M1 vs each of 8 systems within language x metric)."""
+    t = table.copy()
+    t[out_col] = None
+    for _, g in t[t.lang != skip_lang].groupby(list(by)):
+        for i, v in _holm(g[p_col].to_dict()).items():
+            t.loc[i, out_col] = v
+    return t
+
+
+def sentence_means(details, ids=None, cols=("ssa_comet", "chrfpp")):
+    """Means of SENTENCE scores per language (as in the collaborator's SystemMetrics), optionally on a subset
+    of row_ids per language ({lang: ids}). Our tables keep corpus-level chrF++."""
+    import pandas as pd
+    df = pd.DataFrame(details)
+    if ids is not None:
+        df = df[df.apply(lambda r: r["row_id"] in ids.get(r["lang"], ()), axis=1)]
+    return df.groupby("lang")[[c for c in cols if c in df]].mean().round(4).assign(n=df.groupby("lang").size())
+
+
+def crosscheck_number_annotations(sheet_df, details, segs, lang, error_statuses=ERROR_STATUSES):
+    """
+    Our number audit vs the collaborator's (LLM) error annotations on the same outputs, per segment:
+    ours positive = a source number with an error status (wrong_value / missing / calendar_error / truncated) or an
+    added number not in the reference; theirs positive = error type 'Quantity or unit' / 'Time or date' or a
+    number tag (NUMBER_ERROR_TAGS). Returns (summary with precision/recall, confusion table, disagreements).
+    The annotations come from one LLM annotator: a cross-check, not ground truth.
+    """
+    import pandas as pd
+    cols = list(sheet_df.columns)
+    c_id = _find_col(cols, "id")
+    c_sys = _find_col(cols, lambda n: "system" in n or "model" in n)
+    c_types = _find_col(cols, lambda n: "error type" in n)
+    c_tags = _find_col(cols, lambda n: "tag" in n)
+    if None in (c_id, c_sys, c_types, c_tags):
+        raise ValueError(f"annotation sheet: could not identify id/system/error types/tags in {cols}")
+    D = {}
+    for r in details:
+        if r["lang"] == lang and r["cls"] in ("quantity", "year", "identifier"):
+            D.setdefault((_sys_key(r["system"]), r["row_id"]), []).append(r["status"])
+    A = {(_sys_key(s["system"]), s["row_id"]): s for s in segs if s["lang"] == lang}
+    rows, conf = [], Counter()
+    for r in sheet_df.to_dict("records"):
+        k2 = (_sys_key(ext_system_name(r[c_sys])), int(re.sub(r"\D", "", str(r[c_id]))))     # 'GPT 6 Sol' -> ext_gpt_6_sol
+        st = D.get(k2, [])
+        seg = A.get(k2)
+        ours_cats = sorted({s for s in st if s in error_statuses} | ({"added"} if seg and seg["added_not_in_ref"] else set()))
+        types = str(r[c_types]).lower()
+        tags = sorted({t for t in NUMBER_ERROR_TAGS if t in str(r[c_tags]).upper()})
+        theirs = bool(tags) or any(t in types for t in NUMBER_ERROR_TYPES)
+        for a in (ours_cats or ["none"]):
+            for b in (tags or (["type_only"] if theirs else ["none"])):
+                conf[a, b] += 1
+        rows.append({"system": r[c_sys], "row_id": k2[1], "lang": lang, "ours": bool(ours_cats), "theirs": theirs,
+                     "ours_statuses": ",".join(ours_cats), "their_tags": ",".join(tags), "their_types": r[c_types],
+                     "found_in_audit": k2 in D or k2 in A})
+    df = pd.DataFrame(rows)
+    tp = int((df.ours & df.theirs).sum())
+    summary = pd.DataFrame([{"lang": lang, "n": len(df), "audit_positive": int(df.ours.sum()), "sheet_positive": int(df.theirs.sum()),
+                             "both": tp, "precision_vs_sheet": round(tp / max(int(df.ours.sum()), 1), 3),
+                             "recall_vs_sheet": round(tp / max(int(df.theirs.sum()), 1), 3),
+                             "not_found_in_audit": int((~df.found_in_audit).sum())}])
+    confusion = pd.Series(conf).rename_axis(["audit", "sheet"]).unstack(fill_value=0)
+    return summary, confusion, df[df.ours != df.theirs].reset_index(drop=True)
+
+
+def export_for_annotation(template_df, system_outputs, units_ds, ids, lang, comet_segments=None, doc_of=None):
+    """
+    Our systems' outputs for the annotated ids in the collaborator's AllOutputs layout (same columns, same order):
+    id / doc / source / reference / output / system filled, a clearly identical metric (SSA-COMET) filled when
+    given, every annotation and other metric column left empty. system_outputs = {display name: outputs};
+    comet_segments = {display name: {row_id: score}}. For Drive only.
+    """
+    import pandas as pd
+    U = units_ds.to_list() if hasattr(units_ds, "to_list") else list(units_ds)
+    cols = list(template_df.columns)
+    c = {"id": _find_col(cols, "id"), "doc": _find_col(cols, lambda n: n.startswith("doc")),
+         "src": _find_col(cols, lambda n: "source" in n or "english" in n),
+         "ref": _find_col(cols, lambda n: "ref" in n and "error" not in n),
+         "sys": _find_col(cols, lambda n: "system" in n or "model" in n)}
+    c["out"] = _find_col(cols, lambda n: any(k in n for k in ("output", "translation", "hypothesis")), exclude=(c["src"], c["ref"]))
+    c_comet = _find_col(cols, lambda n: "ssa" in n and "comet" in n and "qe" not in n)
+    doc_of = dict(enumerate(doc_of or []))
+    rows = []
+    for name, outs in system_outputs.items():
+        O = {o["row_id"]: o["hypothesis"] for o in outs if _target(o) == lang}
+        for i in ids:
+            r = {k: "" for k in cols}
+            r[c["id"]] = f"t{i:05d}"
+            if c["doc"]:
+                r[c["doc"]] = f"d{doc_of[i]}" if i in doc_of else ""
+            r[c["src"]], r[c["ref"]], r[c["out"]] = U[i]["en"], U[i][lang], O.get(i, "")
+            if c["sys"]:
+                r[c["sys"]] = name
+            if c_comet and comet_segments and name in comet_segments:
+                r[c_comet] = comet_segments[name].get(i, "")
+            rows.append(r)
+    return pd.DataFrame(rows, columns=cols)
 
 
 # ----------------------------------------------------------------------------- weekly update tables

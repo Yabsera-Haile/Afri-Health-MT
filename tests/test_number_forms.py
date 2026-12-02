@@ -79,3 +79,18 @@ def test_audit_source_words_and_ranges():
     assert [(x["value"], x["cls"]) for x in m] == [(10.0, "quantity"), (15.0, "quantity"), (2024.0, "year"), (2025.0, "year"),
                                                    (1.0, "source_word"), (2000000.0, "source_word")]
     assert m[0]["range_id"] == m[1]["range_id"] is not None
+
+
+def test_audit_amharic_calendar_markers():
+    assert status("In 2020 the plan", "በ2020 እቅዱ", "am") == [(2020.0, "year", "exact")]
+    assert status("In 2020 the plan", "በእ.ኤ.አ. 2020 እቅዱ", "am") == [(2020.0, "year", "exact")]
+    assert status("In 2020 the plan", "በ2012 ዓ.ም. እቅዱ", "am") == [(2020.0, "year", "calendar_converted")]
+    assert status("In 2021 the plan", "በ2014 ዓ.ም እቅዱ", "am") == [(2021.0, "year", "calendar_converted")]
+    assert status("In 2020 the plan", "በ2020 ዓ.ም. እቅዱ", "am") == [(2020.0, "year", "calendar_error")]
+    assert status("In 2020 the plan", "በ2012 እቅዱ", "am") == [(2020.0, "year", "calendar_converted_unmarked")]
+    assert status("In 2020 the plan", "በእ.ኤ.አ. 2012 እቅዱ", "am") == [(2020.0, "year", "wrong_value")]
+
+
+def test_unmarked_is_neither_preserved_nor_error():
+    assert "calendar_converted_unmarked" not in ev.PRESERVED_STATUSES and "calendar_converted_unmarked" not in ev.ERROR_STATUSES
+    assert "calendar_error" in ev.ERROR_STATUSES
