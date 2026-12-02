@@ -3021,6 +3021,63 @@ def sentence_means(details, ids=None, cols=("ssa_comet", "chrfpp")):
     return df.groupby("lang")[[c for c in cols if c in df]].mean().round(4).assign(n=df.groupby("lang").size())
 
 
+FAILURE_TYPES = ("empty", "degenerate", "wrong_lang") + ERROR_STATUSES + UNCLEAR_STATUSES + ("number_added",)
+
+
+def failure_cases(details, number_rows, number_segs):
+    """
+    Which sentences each system failed on, one row per (system, lang, row_id, failure):
+      - output-level: empty, degenerate (decoding loop), wrong_lang (GlotLID label not the target language);
+      - per source number: calendar_error / truncated / wrong_value / missing / calendar_converted_unmarked
+        (detail = 'source surface -> output surface');
+      - number_added: a number in the output that is in neither the source nor the reference.
+    details: {system: per-segment details (evaluate_system details_path)}; number_rows / number_segs: from
+    number_audit_details (any mix of systems). Adds n_systems_failing (how many systems fail that sentence the
+    same way: high = a hard sentence or a reference problem) and the segment's chrF++ / SSA-COMET.
+    Returns (cases with source/output/reference text -> Drive only, counts per system x lang x failure -> no text).
+    """
+    import pandas as pd
+    D = {(s, d["lang"], d["row_id"]): d for s, rows in details.items() for d in rows}
+    seg_text = {(g["system"], g["lang"], g["row_id"]): g for g in number_segs}
+    cases = []
+    for (s, lang, r), d in D.items():
+        for f in ("empty", "degenerate"):
+            if d.get(f):
+                cases.append({"system": s, "lang": lang, "row_id": r, "failure": f, "detail": ""})
+        lid = d.get("lid")
+        if lid is not None and lid not in GLOTLID_OK[lang] and not d.get("empty"):
+            cases.append({"system": s, "lang": lang, "row_id": r, "failure": "wrong_lang",
+                          "detail": f"{lid} ({d.get('lid_prob')})"})
+    for x in number_rows:
+        if x["status"] in ERROR_STATUSES + UNCLEAR_STATUSES:
+            cases.append({"system": x["system"], "lang": x["lang"], "row_id": x["row_id"], "failure": x["status"],
+                          "detail": f"{x['src_surface']} -> {x['out_surface'] or '(none)'}"})
+    for g in number_segs:
+        if g["added_not_in_ref"]:
+            cases.append({"system": g["system"], "lang": g["lang"], "row_id": g["row_id"], "failure": "number_added",
+                          "detail": g["added_not_in_ref_values"]})
+    cols = ["system", "lang", "row_id", "failure", "detail"]
+    df = pd.DataFrame(cases, columns=cols)
+    if df.empty:
+        return df, df
+    n_sys = df.drop_duplicates(["system", "lang", "row_id", "failure"]).groupby(["lang", "row_id", "failure"]).system.nunique()
+    df["n_systems_failing"] = [n_sys[(l, r, f)] for l, r, f in zip(df.lang, df.row_id, df.failure)]
+    def text(s, l, r, k):
+        d, g = D.get((s, l, r)), seg_text.get((s, l, r))
+        return (d or {}).get({"output": "hypothesis"}.get(k, k)) if d else (g or {}).get(k)
+    for k in ("source", "output", "reference"):
+        df[k] = [text(s, l, r, k) for s, l, r in zip(df.system, df.lang, df.row_id)]
+    for k in ("chrfpp", "ssa_comet"):
+        df[k] = [D.get((s, l, r), {}).get(k) for s, l, r in zip(df.system, df.lang, df.row_id)]
+    order = {f: i for i, f in enumerate(FAILURE_TYPES)}
+    df = df.sort_values(["lang", "system", "failure", "row_id"], key=lambda c: c.map(order) if c.name == "failure" else c)
+    counts = df.drop_duplicates(["system", "lang", "row_id", "failure"]).pivot_table(
+        index=["system", "lang"], columns="failure", values="row_id", aggfunc="count", fill_value=0)
+    counts = counts[[f for f in FAILURE_TYPES if f in counts.columns]].reset_index()
+    counts.columns.name = None
+    return df.reset_index(drop=True), counts
+
+
 def crosscheck_number_annotations(sheet_df, details, segs, lang, error_statuses=ERROR_STATUSES):
     """
     Our number audit vs the collaborator's (LLM) error annotations on the same outputs, per segment:
