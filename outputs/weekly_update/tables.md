@@ -151,13 +151,13 @@ old_quantities_kept_% = the previous digit-only metric (segments with every quan
 
 ## 10. FLORES-200 Yorùbá: where do the quantities go? (status shares, %)
 
-| system | n | old_quantities_kept_% | exact_% | format_variant_% | ethiopic_% | word_form_% | scale_variant_% | calendar_converted_% | truncated_% | wrong_value_% | missing_% |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| reference | 241 | 39.46 | 43.98 | 0.00 | 0.00 | 31.95 | 0.00 | 0.00 | 0.00 | 8.30 | 15.77 |
-| TranslatePsy-2B zero-shot | 241 | 54.42 | 61.00 | 0.00 | 0.00 | 28.63 | 0.00 | 0.00 | 0.00 | 6.64 | 3.73 |
-| M1 (TranslatePsy-2B + LoRA) | 241 | 90.48 | 92.95 | 0.00 | 0.00 | 5.39 | 0.00 | 0.00 | 0.00 | 0.83 | 0.83 |
-| NLLB-600M bare | 241 | 44.90 | 51.04 | 0.00 | 0.00 | 23.65 | 0.00 | 0.00 | 1.66 | 15.35 | 8.30 |
-| NLLB-600M fine-tuned | 241 | 89.12 | 92.12 | 0.41 | 0.00 | 3.32 | 0.00 | 0.00 | 0.83 | 0.41 | 2.90 |
+| system | n | old_quantities_kept_% | exact_% | format_variant_% | ethiopic_% | word_form_% | scale_variant_% | calendar_converted_% | calendar_converted_unmarked_% | calendar_error_% | truncated_% | wrong_value_% | missing_% |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| reference | 241 | 39.46 | 43.98 | 0.00 | 0.00 | 31.95 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 8.30 | 15.77 |
+| TranslatePsy-2B zero-shot | 241 | 54.42 | 61.00 | 0.00 | 0.00 | 28.63 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 6.64 | 3.73 |
+| M1 (TranslatePsy-2B + LoRA) | 241 | 90.48 | 92.95 | 0.00 | 0.00 | 5.39 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.83 | 0.83 |
+| NLLB-600M bare | 241 | 44.90 | 51.04 | 0.00 | 0.00 | 23.65 | 0.00 | 0.00 | 0.00 | 0.00 | 1.66 | 15.35 | 8.30 |
+| NLLB-600M fine-tuned | 241 | 89.12 | 92.12 | 0.41 | 0.00 | 3.32 | 0.00 | 0.00 | 0.00 | 0.00 | 0.83 | 0.41 | 2.90 |
 
 ## 11. Tokens per word on the same AFRIDOC training references
 
