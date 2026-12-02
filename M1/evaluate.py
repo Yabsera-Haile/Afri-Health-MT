@@ -2947,10 +2947,10 @@ def load_external_outputs(xlsx_path, units_ds, docs_ds, langs=("am", "sw"), syst
     xl = pd.ExcelFile(xlsx_path)
     res, ref_mm, empties, src_mm, doc_mm, sheets = {}, [], [], [], [], []
     for sheet in xl.sheet_names:
-        m = re.match(r"^\s*(am|ha|sw|yo|zu)_(.+?)\s*$", sheet)
-        if not m or m.group(1) not in langs or (systems and m.group(2) not in systems):
+        m = re.match(r"^\s*(am|ha|sw|yo|zu)_(.+?)\s*$", sheet, re.IGNORECASE)
+        if not m or m.group(1).lower() not in langs or (systems and m.group(2) not in systems):
             continue
-        lang, system = m.group(1), m.group(2)
+        lang, system = m.group(1).lower(), m.group(2)
         key = ext_system_name(system)
         df = xl.parse(sheet, dtype=str, keep_default_na=False)
         cols = list(df.columns)
@@ -2982,6 +2982,8 @@ def load_external_outputs(xlsx_path, units_ds, docs_ds, langs=("am", "sw"), syst
                          "n_gen_tokens": None, "hit_limit": None, "empty_output": empty, "system": key})
         sheets.append({"sheet": sheet, "lang": lang, "system": key, "rows": len(df),
                        "columns": {"id": c_id, "doc": c_doc, "source": c_src, "reference": c_ref, "output": c_out}})
+    if not sheets:
+        raise ValueError(f"no '<lang>_<system>' sheets for {langs} in {xl.sheet_names}")
     if src_mm or doc_mm:
         raise ValueError(f"{len(src_mm)} source and {len(doc_mm)} document mismatches, e.g. {(src_mm + doc_mm)[:3]}")
     ref_df = pd.DataFrame(ref_mm, columns=["sheet", "lang", "row_id", "theirs", "ours"])
