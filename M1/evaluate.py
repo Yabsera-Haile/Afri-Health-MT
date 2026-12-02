@@ -2933,12 +2933,13 @@ def load_external_outputs(xlsx_path, units_ds, docs_ds, langs=("am", "sw"), syst
     """
     Collaborator's output workbook (sheets '{lang}_{system}', 1,982 rows: id t00000.., doc d0.., English source,
     reference, output) -> our output records per system ('ext_<system>'), matched by language and position.
-      - asserts the English source equals ours after norm() (raises, listing the rows) and the doc ids match
-        our document mapping;
+      - asserts the English source equals ours after norm() (raises, listing the rows);
+      - reports rows whose doc id differs from our document mapping (ours is verified against the AFRIDOC
+        document texts and is the one d-chrF and the bootstrap use; theirs is metadata only);
       - reports every row where their reference differs from our cleaned reference (we score against OURS);
       - line breaks inside an output -> space; empty outputs stay empty and are flagged (empty_output);
       - hit_limit = None (unknown).
-    Returns ({system: outputs}, report {"ref_mismatches", "empty_outputs", "sheets"} as DataFrames/lists).
+    Returns ({system: outputs}, report {"ref_mismatches", "doc_mismatches", "empty_outputs", "sheets"}).
     out_dir: writes <out_dir>/<system>_sent.jsonl (Drive only: third-party outputs + AFRIDOC text).
     """
     import pandas as pd
@@ -2984,8 +2985,12 @@ def load_external_outputs(xlsx_path, units_ds, docs_ds, langs=("am", "sw"), syst
                        "columns": {"id": c_id, "doc": c_doc, "source": c_src, "reference": c_ref, "output": c_out}})
     if not sheets:
         raise ValueError(f"no '<lang>_<system>' sheets for {langs} in {xl.sheet_names}")
-    if src_mm or doc_mm:
-        raise ValueError(f"{len(src_mm)} source and {len(doc_mm)} document mismatches, e.g. {(src_mm + doc_mm)[:3]}")
+    if src_mm:
+        raise ValueError(f"{len(src_mm)} source mismatches, e.g. {src_mm[:3]}")
+    doc_df = pd.DataFrame(doc_mm, columns=["sheet", "row_id", "theirs", "ours"])
+    n_sheets = doc_df.groupby("row_id").sheet.nunique().to_dict() if len(doc_df) else {}
+    doc_df = doc_df.drop_duplicates("row_id").drop(columns="sheet").assign(
+        n_sheets=lambda d: d.row_id.map(n_sheets), source=lambda d: d.row_id.map(lambda r: U[r]["en"])).reset_index(drop=True)
     ref_df = pd.DataFrame(ref_mm, columns=["sheet", "lang", "row_id", "theirs", "ours"])
     # one row per (lang, row_id): the reference differences are the same in every system's sheet
     ref_df = ref_df.drop_duplicates(["lang", "row_id"]).drop(columns="sheet").reset_index(drop=True)
@@ -2993,7 +2998,7 @@ def load_external_outputs(xlsx_path, units_ds, docs_ds, langs=("am", "sw"), syst
         os.makedirs(out_dir, exist_ok=True)
         for key, outs in res.items():
             save_outputs(outs, os.path.join(out_dir, f"{key}_sent.jsonl"))
-    return res, {"ref_mismatches": ref_df, "empty_outputs": pd.DataFrame(empties), "sheets": sheets}
+    return res, {"ref_mismatches": ref_df, "doc_mismatches": doc_df, "empty_outputs": pd.DataFrame(empties), "sheets": sheets}
 
 
 def holm_within(table, by=("lang", "metric"), p_col="p_two_sided", out_col="p_holm_within", skip_lang="avg"):
