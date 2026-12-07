@@ -1,0 +1,63 @@
+{
+  "files": {
+    "afridoc_train_ft_crossfit.jsonl.gz": 35199,
+    "afridoc_train_bare.jsonl.gz": 35199,
+    "afridoc_validation_ft_full.jsonl.gz": 4884,
+    "afridoc_validation_bare.jsonl.gz": 4884,
+    "afridoc_validation_zs.jsonl.gz": 4884,
+    "afridoc_test_ft_full.jsonl.gz": 9910,
+    "afridoc_test_bare.jsonl.gz": 9910,
+    "afridoc_test_zs.jsonl.gz": 9910,
+    "tico19_dev_ft_full.jsonl.gz": 3884,
+    "tico19_dev_bare.jsonl.gz": 3884,
+    "tico19_dev_zs.jsonl.gz": 3884,
+    "tico19_test_ft_full.jsonl.gz": 8400,
+    "tico19_test_bare.jsonl.gz": 8400,
+    "tico19_test_zs.jsonl.gz": 8400,
+    "flores200_devtest_ft_full.jsonl.gz": 5060,
+    "flores200_devtest_bare.jsonl.gz": 5060,
+    "flores200_devtest_zs.jsonl.gz": 5060
+  },
+  "fields": [
+    "id",
+    "dataset",
+    "row_id",
+    "doc_id",
+    "position_in_doc",
+    "split",
+    "fold",
+    "trg",
+    "source",
+    "draft",
+    "reference",
+    "draft_system",
+    "draft_model",
+    "draft_model_fold",
+    "hit_limit",
+    "degenerate",
+    "checks_failed",
+    "quantities_missing",
+    "chrfpp",
+    "identical",
+    "shared_across_folds",
+    "ssa_comet"
+  ],
+  "draft_models": {
+    "ft_crossfit": [
+      "nllb600-ft-foldA-v1 (drafts fold B)",
+      "nllb600-ft-foldB-v1 (drafts fold A)"
+    ],
+    "bare": "facebook/nllb-200-distilled-600M",
+    "ft_full": "yab333/afrihealth-nllb600-ft@nllb600-ft-v1",
+    "zs": "qvac/TranslatePsy-AfriSLM-2B"
+  },
+  "selection_rule": "M1/m2_selection.json (m2-selection-v2)",
+  "tico19_dev_excluded_rows": [],
+  "folds": "data/folds_train.json",
+  "afridoc_revision": "8ae06a3f73aa9194a0d29b32e6c1037b3f9420fb",
+  "hf_dataset": {
+    "repo": "yab333/afrihealth-m2-drafts",
+    "tag": "drafts-v1",
+    "revision": "62a5049bb170c9e928bc263a18dde9c4716a0b3e"
+  }
+}

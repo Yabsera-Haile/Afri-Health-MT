@@ -1,0 +1,447 @@
+{
+  "versions": {
+    "step1_known": {
+      "transformers (Hub config.json)": "5.23.0",
+      "gpu": "A100 40 GB (reported)",
+      "torch": "not recorded",
+      "cuda": "not recorded"
+    },
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T16:02:34+00:00"
+  },
+  "cell0_check": {
+    "n_test": 224,
+    "n_val": 64,
+    "result": {
+      "test_ft": "0 differ",
+      "val_ft": "0 differ",
+      "val_bare": "0 differ",
+      "test_bare (regenerate, not a stop)": [
+        "yo"
+      ]
+    },
+    "model": "yab333/afrihealth-nllb600-ft",
+    "revision": "nllb600-ft-v1",
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T16:05:03+00:00"
+  },
+  "time_train_foldA": {
+    "seconds": 878,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T16:22:59+00:00"
+  },
+  "time_train_foldB": {
+    "seconds": 881,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T16:37:40+00:00"
+  },
+  "validation_foldA": {
+    "model": "/content/drive/MyDrive/healthmt/runs/nllb600_ft_foldA/final",
+    "out": "/content/drive/MyDrive/healthmt/m2_step2_generation/validation_foldA.jsonl",
+    "n": 4884,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T16:41:34+00:00"
+  },
+  "validation_foldB": {
+    "model": "/content/drive/MyDrive/healthmt/runs/nllb600_ft_foldB/final",
+    "out": "/content/drive/MyDrive/healthmt/m2_step2_generation/validation_foldB.jsonl",
+    "n": 4884,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T16:45:39+00:00"
+  },
+  "fold_sanity": {
+    "table": [
+      {
+        "step": 0,
+        "name": "bare",
+        "chrfpp": 47.75,
+        "am": 39.49,
+        "ha": 50.24,
+        "sw": 64.12,
+        "yo": 31.74,
+        "zu": 50.13,
+        "ssa_comet": 0.5497,
+        "hit_limit": 43,
+        "degenerate": 70,
+        "chrfpp_gap_vs_full": -9.18,
+        "comet_gap_vs_full": -0.0394,
+        "FLAG": false
+      },
+      {
+        "step": 1,
+        "name": "foldA",
+        "chrfpp": 56.0,
+        "am": 46.37,
+        "ha": 53.82,
+        "sw": 72.88,
+        "yo": 46.47,
+        "zu": 56.54,
+        "ssa_comet": 0.5849,
+        "hit_limit": 15,
+        "degenerate": 18,
+        "chrfpp_gap_vs_full": -0.93,
+        "comet_gap_vs_full": -0.0042,
+        "FLAG": false
+      },
+      {
+        "step": 2,
+        "name": "foldB",
+        "chrfpp": 55.59,
+        "am": 46.17,
+        "ha": 54.46,
+        "sw": 72.35,
+        "yo": 44.93,
+        "zu": 56.24,
+        "ssa_comet": 0.5819,
+        "hit_limit": 15,
+        "degenerate": 34,
+        "chrfpp_gap_vs_full": -1.34,
+        "comet_gap_vs_full": -0.0072,
+        "FLAG": false
+      },
+      {
+        "step": 3,
+        "name": "full",
+        "chrfpp": 56.93,
+        "am": 47.38,
+        "ha": 54.67,
+        "sw": 73.73,
+        "yo": 48.18,
+        "zu": 56.76,
+        "ssa_comet": 0.5891,
+        "hit_limit": 8,
+        "degenerate": 14,
+        "chrfpp_gap_vs_full": 0.0,
+        "comet_gap_vs_full": 0.0,
+        "FLAG": false
+      }
+    ],
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T16:59:12+00:00"
+  },
+  "train_foldA_on_B": {
+    "model": "/content/drive/MyDrive/healthmt/runs/nllb600_ft_foldA/final",
+    "hub_tag": "nllb600-ft-foldA-v1",
+    "out": "/content/drive/MyDrive/healthmt/m2_step2_generation/train_foldA_on_B.jsonl",
+    "n": 17608,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T17:12:59+00:00"
+  },
+  "train_foldB_on_A": {
+    "model": "/content/drive/MyDrive/healthmt/runs/nllb600_ft_foldB/final",
+    "hub_tag": "nllb600-ft-foldB-v1",
+    "out": "/content/drive/MyDrive/healthmt/m2_step2_generation/train_foldB_on_A.jsonl",
+    "n": 17591,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T17:25:38+00:00"
+  },
+  "train_bare": {
+    "model": "facebook/nllb-200-distilled-600M",
+    "out": "/content/drive/MyDrive/healthmt/m2_step2_generation/train_bare.jsonl",
+    "n": 35199,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T18:00:47+00:00"
+  },
+  "time_train_drafts": {
+    "seconds": 3644,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T18:00:47+00:00"
+  },
+  "time_extra_nllb_drafts": {
+    "seconds": 1663,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T18:28:30+00:00"
+  },
+  "extra_nllb_drafts": {
+    "files": {
+      "tico19-dev|bare": "/content/drive/MyDrive/healthmt/m2_step2_generation/tico19-dev_bare.jsonl",
+      "tico19-test|bare": "/content/drive/MyDrive/healthmt/m2_step2_generation/tico19-test_bare.jsonl",
+      "flores200-devtest|bare": "/content/drive/MyDrive/healthmt/m2_step2_generation/flores200-devtest_bare.jsonl",
+      "afridoc-test|bare": "/content/drive/MyDrive/healthmt/m2_step2_generation/afridoc-test_bare.jsonl",
+      "tico19-dev|ft_full": "/content/drive/MyDrive/healthmt/m2_step2_generation/tico19-dev_ft_full.jsonl",
+      "tico19-test|ft_full": "/content/drive/MyDrive/healthmt/m2_step2_generation/tico19-test_ft_full.jsonl",
+      "flores200-devtest|ft_full": "/content/drive/MyDrive/healthmt/m2_step2_generation/flores200-devtest_ft_full.jsonl",
+      "afridoc-test|ft_full": "/content/Afri-Health-MT/outputs/nllb600_ft_sent.jsonl"
+    },
+    "decoding": {
+      "function": "evaluate.generate_nllb",
+      "search": "greedy (num_beams=1, do_sample=False)",
+      "max_new_tokens": "MAX_NEW per level/target language (sent: am/yo 512, others 320)",
+      "batch_size": 32,
+      "batch_order": "per language, source length descending (stable)",
+      "source": "norm() (NFC + whitespace), truncation max_length=512",
+      "forced_bos_token_id": "target language code",
+      "dtype": "bfloat16 (load_model_and_processor)"
+    },
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T18:44:02+00:00"
+  },
+  "time_zs_drafts": {
+    "seconds": 2899,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T19:33:22+00:00"
+  },
+  "zs_drafts": {
+    "files": {
+      "afridoc-validation": "/content/drive/MyDrive/healthmt/m2_step2_generation/afridoc-validation_zs.jsonl",
+      "tico19-dev": "/content/drive/MyDrive/healthmt/m2_step2_generation/tico19-dev_zs.jsonl",
+      "afridoc-test": "/content/Afri-Health-MT/outputs/zs_2b_sent.jsonl",
+      "tico19-test": "/content/Afri-Health-MT/outputs/tico19/zs_2b_sent.jsonl",
+      "flores200-devtest": "/content/Afri-Health-MT/outputs/flores200/zs_2b_sent.jsonl"
+    },
+    "model": "qvac/TranslatePsy-AfriSLM-2B",
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T19:33:22+00:00"
+  },
+  "time_draft_comet": {
+    "seconds": 2900,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T20:29:48+00:00"
+  },
+  "drafts_dataset": {
+    "repo": "yab333/afrihealth-m2-drafts",
+    "tag": "drafts-v1",
+    "revision": "62a5049bb170c9e928bc263a18dde9c4716a0b3e",
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T20:30:10+00:00"
+  },
+  "time_draft_number_audit": {
+    "seconds": 509,
+    "env": {
+      "python": "3.13.16",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92801,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "4.8.5",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-07T20:40:33+00:00"
+  }
+}

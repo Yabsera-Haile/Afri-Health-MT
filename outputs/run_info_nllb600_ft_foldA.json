@@ -1,0 +1,73 @@
+{
+  "fingerprint": {
+    "args": {
+      "gradient_accumulation_steps": 4,
+      "label_smoothing_factor": 0.1,
+      "learning_rate": 5e-05,
+      "lr_scheduler_type": "linear",
+      "num_train_epochs": 5,
+      "per_device_train_batch_size": 16,
+      "seed": 42,
+      "warmup_steps": 42,
+      "weight_decay": 0.0
+    },
+    "lora_config": null,
+    "model_id": "facebook/nllb-200-distilled-600M",
+    "n_train": 17590,
+    "train_sample_sha1": "25805272a1c5667cdd0fa4db0bb0c9da22629379"
+  },
+  "training_config": {
+    "output_dir": "/content/drive/MyDrive/healthmt/runs/nllb600_ft_foldA",
+    "num_train_epochs": 5,
+    "per_device_train_batch_size": 16,
+    "per_device_eval_batch_size": 16,
+    "gradient_accumulation_steps": 4,
+    "learning_rate": 5e-05,
+    "optim": "adamw_torch",
+    "weight_decay": 0.0,
+    "lr_scheduler_type": "linear",
+    "warmup_steps": 42,
+    "label_smoothing_factor": 0.1,
+    "bf16": true,
+    "eval_strategy": "epoch",
+    "save_strategy": "no",
+    "save_only_model": false,
+    "logging_steps": 25,
+    "report_to": "none",
+    "seed": 42,
+    "dataloader_num_workers": 2
+  },
+  "cfg": {
+    "model_id": "facebook/nllb-200-distilled-600M",
+    "task": "seq2seq",
+    "dtype": "float32",
+    "max_len": 256,
+    "mode": "train",
+    "fold": "A",
+    "selection": "none: final epoch-5 weights (epoch chosen for NLLB-full)",
+    "n_dropped_over_max_len": 1
+  },
+  "env": {
+    "python": "3.13.16",
+    "torch": "2.14.1+cu130",
+    "cuda": "13.0",
+    "cudnn": 92801,
+    "gpu": "NVIDIA A100-SXM4-40GB",
+    "gpu_count": 1,
+    "transformers": "5.23.0",
+    "accelerate": "1.16.0",
+    "peft": "0.21.3",
+    "datasets": "4.8.5",
+    "sacrebleu": "2.6.0",
+    "huggingface_hub": "1.33.0"
+  },
+  "hub": {
+    "repo": "yab333/afrihealth-nllb600-ft-foldA",
+    "tag": "nllb600-ft-foldA-v1"
+  },
+  "drafts_dataset": {
+    "repo": "yab333/afrihealth-m2-drafts",
+    "tag": "drafts-v1",
+    "revision": "62a5049bb170c9e928bc263a18dde9c4716a0b3e"
+  }
+}
