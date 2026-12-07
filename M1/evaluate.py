@@ -2676,14 +2676,19 @@ def draft_number_audit(records_by_file, cls="quantity", langs=LANGS):
 
 def identical_output_rate(new, ref, langs=LANGS):
     """Share of outputs identical (exact string) between two generation runs of the same model and settings,
-    per language (+ all) - e.g. A100 vs L4 GPU non-determinism, for the appendix."""
+    per language (+ all) - e.g. A100 vs L4 GPU non-determinism, for the appendix. Outputs are matched on
+    (target language, row_id), so id naming differences between runs do not matter; n = matched pairs."""
     import pandas as pd
-    R = {o["id"]: o["hypothesis"] for o in ref}
+    key = lambda o: (_target(o), o["row_id"])
+    R = {key(o): o["hypothesis"] for o in ref}
+    present = {_target(o) for o in new}
     rows = []
-    for lang in [l for l in langs if any(_target(o) == lang for o in new)] + ["all"]:
-        x = [o for o in new if (lang == "all" or _target(o) == lang) and o["id"] in R]
-        same = sum(o["hypothesis"] == R[o["id"]] for o in x)
+    for lang in [l for l in langs if l in present] + ["all"]:
+        x = [o for o in new if (lang == "all" or _target(o) == lang) and key(o) in R]
+        same = sum(o["hypothesis"] == R[key(o)] for o in x)
         rows.append({"lang": lang, "n": len(x), "identical": same, "identical_%": round(100 * same / max(len(x), 1), 2)})
+    if rows[-1]["n"] == 0:
+        raise ValueError("no outputs matched between the two runs (check the files are the same set and split)")
     return pd.DataFrame(rows)
 
 

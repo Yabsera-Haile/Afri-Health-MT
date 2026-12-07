@@ -30,3 +30,16 @@ def test_draft_reference_closeness():
          for c in (100.0, 85.0, 79.9, 40.0)]
     t = ev.draft_reference_closeness(r).set_index("lang")
     assert t.loc["sw", "draft_ref_chrfpp_ge_80_%"] == 50.0 and t.loc["sw", "identical_%"] == 25.0
+
+
+def test_identical_output_rate():
+    import evaluate as ev
+    new = [{"id": "tico19-test-sent-0-en-am", "row_id": 0, "trg": "am", "hypothesis": "a"},
+           {"id": "tico19-test-sent-1-en-am", "row_id": 1, "trg": "am", "hypothesis": "b"},
+           {"id": "tico19-test-sent-0-en-sw", "row_id": 0, "trg": "sw", "hypothesis": "c"}]
+    old = [{"id": "sent-0-en-am", "row_id": 0, "trg": "am", "hypothesis": "a"},
+           {"id": "sent-1-en-am", "row_id": 1, "trg": "am", "hypothesis": "x"},
+           {"id": "sent-0-en-sw", "row_id": 0, "trg": "sw", "hypothesis": "c"}]
+    t = ev.identical_output_rate(new, old).set_index("lang")
+    assert t.loc["am", "identical"] == 1 and t.loc["am", "n"] == 2
+    assert t.loc["all", "identical_%"] == 66.67 and "ha" not in t.index
