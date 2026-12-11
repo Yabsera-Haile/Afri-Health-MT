@@ -478,6 +478,16 @@ def _forward_backward_peak(trainer, examples):
     batch = trainer.data_collator(examples)
     batch = {k: v.to(trainer.args.device) for k, v in batch.items()}
     model = trainer.model
+    # the Trainer only turns activation (gradient) checkpointing on inside trainer.train(); do it here too, with the
+    # same kwargs, or this check measures a model without checkpointing (far more memory than the real run)
+    args = trainer.args
+    if getattr(args, "activation_checkpointing", None) or getattr(args, "gradient_checkpointing", None):
+        kw = dict(getattr(args, "activation_checkpointing_kwargs", None)
+                  or getattr(args, "gradient_checkpointing_kwargs", None) or {})
+        if hasattr(model, "activation_checkpointing_enable"):
+            model.activation_checkpointing_enable(activation_checkpointing_kwargs=kw or None)
+        else:
+            model.gradient_checkpointing_enable(gradient_checkpointing_kwargs=kw or None)
     model.train()
     torch.cuda.reset_peak_memory_stats()
     with trainer.compute_loss_context_manager():
