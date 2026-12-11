@@ -433,19 +433,38 @@ class TargetOnlyLossTrainer(Trainer):
     and divided by the number of such tokens in the accumulated batch), but the vocabulary logits are computed only
     at those positions (logits_to_keep = boolean mask) instead of over the whole prompt + target. With ~250k-token
     vocabularies the full-sequence logits dominate training memory; the loss value and gradients are unchanged.
+    The lm_head is applied to those positions in chunks of `ce_chunk` under activation checkpointing, so at most one
+    chunk's logits (ce_chunk x vocab) exist at a time, in the forward and in the backward pass.
     """
     loss_is_scaled_for_ga = True        # normalised below over the accumulated batch (or divided by the GA steps)
+    ce_chunk = 512
 
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
         import torch.nn.functional as F
+        from torch.utils.checkpoint import checkpoint
         inputs = dict(inputs)
         labels = inputs.pop("labels")
         shift = labels[:, 1:]
         keep = torch.zeros_like(labels, dtype=torch.bool)
         keep[:, :-1] = shift != -100
-        out = model(**inputs, logits_to_keep=keep, use_cache=False)
-        loss = F.cross_entropy(out.logits.float().reshape(-1, out.logits.shape[-1]), shift[keep[:, :-1]],
-                               reduction="sum")
+        targets = shift[keep[:, :-1]]
+        # run the model with lm_head = identity: "logits" are then the final hidden states at the kept positions
+        base = self.accelerator.unwrap_model(model)
+        base = base.get_base_model() if hasattr(base, "get_base_model") else base
+        lm_head = base.lm_head
+        base.lm_head = torch.nn.Identity()
+        try:
+            out = model(**inputs, logits_to_keep=keep, use_cache=False)
+        finally:
+            base.lm_head = lm_head
+        hidden = out.logits.reshape(-1, out.logits.shape[-1])
+
+        def ce_sum(h, t):
+            return F.cross_entropy(lm_head(h).float(), t, reduction="sum")
+        loss = hidden.new_zeros((), dtype=torch.float32)
+        for i in range(0, hidden.shape[0], self.ce_chunk):
+            loss = loss + checkpoint(ce_sum, hidden[i:i + self.ce_chunk], targets[i:i + self.ce_chunk],
+                                     use_reentrant=False)
         if num_items_in_batch is not None:
             loss = loss / num_items_in_batch
         else:
@@ -453,13 +472,9 @@ class TargetOnlyLossTrainer(Trainer):
         return (loss, out) if return_outputs else loss
 
 
-def longest_batch_memory_check(trainer, train_ds, per_device_batch):
-    """One forward + backward on the `per_device_batch` longest training examples (no optimizer step; gradients
-    cleared). Returns peak GPU memory in GB. Raises torch.OutOfMemoryError if the worst batch of the full run
-    would not fit, so a long run cannot fail hours in."""
-    lengths = [len(x) for x in train_ds["input_ids"]]
-    idx = sorted(range(len(lengths)), key=lambda i: -lengths[i])[:per_device_batch]
-    batch = trainer.data_collator([train_ds[i] for i in idx])
+def _forward_backward_peak(trainer, examples):
+    """Peak GPU memory (GB) of one forward + backward on `examples` (no optimizer step; gradients cleared)."""
+    batch = trainer.data_collator(examples)
     batch = {k: v.to(trainer.args.device) for k, v in batch.items()}
     model = trainer.model
     model.train()
@@ -469,8 +484,47 @@ def longest_batch_memory_check(trainer, train_ds, per_device_batch):
     trainer.accelerator.backward(loss)
     model.zero_grad(set_to_none=True)
     del loss, batch
-    return {"longest_batch_len": max(lengths[i] for i in idx),
-            "longest_batch_peak_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2)}
+    return round(torch.cuda.max_memory_allocated() / 1e9, 2)
+
+
+def longest_batch_memory_check(trainer, train_ds, per_device_batch):
+    """One forward + backward on the `per_device_batch` longest training examples. Returns the length and peak GPU
+    memory; raises torch.OutOfMemoryError (message includes the length) if the worst batch of the full run would not
+    fit, so a long run cannot fail hours in."""
+    lengths = [len(x) for x in train_ds["input_ids"]]
+    idx = sorted(range(len(lengths)), key=lambda i: -lengths[i])[:per_device_batch]
+    n = max(lengths[i] for i in idx)
+    try:
+        peak = _forward_backward_peak(trainer, [train_ds[i] for i in idx])
+    except torch.OutOfMemoryError:
+        oom = True
+    else:
+        oom = False
+    if oom:
+        trainer.model.zero_grad(set_to_none=True)
+        raise torch.OutOfMemoryError(f"longest batch ({per_device_batch} x {n} tokens) does not fit")
+    return {"longest_batch_len": n, "longest_batch_peak_gb": peak}
+
+
+def memory_profile(trainer, train_ds, quantiles=(0.5, 0.9, 0.95, 0.99, 0.999, 1.0)):
+    """Batch-1 forward + backward peak memory at training examples of the given length quantiles: what fits.
+    Returns rows {quantile, length, n_longer, peak_gb or 'OOM'} (ids/numbers only)."""
+    import gc
+    lengths = [len(x) for x in train_ds["input_ids"]]
+    order = sorted(range(len(lengths)), key=lambda i: lengths[i])
+    rows = []
+    for q in quantiles:
+        i = order[min(len(order) - 1, int(q * (len(order) - 1)))]
+        row = {"quantile": q, "length": lengths[i], "n_longer": sum(l > lengths[i] for l in lengths)}
+        try:
+            row["peak_gb"] = _forward_backward_peak(trainer, [train_ds[i]])
+        except torch.OutOfMemoryError:
+            row["peak_gb"] = "OOM"
+        trainer.model.zero_grad(set_to_none=True)
+        gc.collect(); torch.cuda.empty_cache()
+        print(row)
+        rows.append(row)
+    return rows
 
 
 def train(cfg, model, tokenizer, train_ds, eval_ds, training_config, smoke_test=False, smoke_steps=50,
