@@ -468,7 +468,8 @@ class TargetOnlyLossTrainer(Trainer):
         if num_items_in_batch is not None:
             loss = loss / num_items_in_batch
         else:
-            loss = loss / keep.sum().clamp(min=1) / self.current_gradient_accumulation_steps
+            # current_gradient_accumulation_steps only exists inside trainer.train() (not in the memory checks)
+            loss = loss / keep.sum().clamp(min=1) / getattr(self, "current_gradient_accumulation_steps", 1)
         return (loss, out) if return_outputs else loss
 
 
