@@ -1,0 +1,7 @@
+gpu,hours,units,model,target_tokens
+L4 at 2.4 units/h (measured),6.91,16.6,afriqueqwen35_4b_instruct,1495031
+L4 at 2 units/h (measured),6.91,13.8,afriqueqwen35_4b_instruct,1495031
+L4 at 4 units/h (measured),6.91,27.6,afriqueqwen35_4b_instruct,1495031
+L4 at 2.4 units/h (measured),6.69,16.1,afriquegemma_4b,1098025
+L4 at 2 units/h (measured),6.69,13.4,afriquegemma_4b,1098025
+L4 at 4 units/h (measured),6.69,26.8,afriquegemma_4b,1098025

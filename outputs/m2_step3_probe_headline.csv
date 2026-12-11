@@ -1,0 +1,4 @@
+model,bpc_with_draft_afridoc,bpc_with_draft_tico19,bpc_with_draft,bpc_without_draft_afridoc,bpc_without_draft_tico19,bpc_without_draft,gap_rel,flag_ignores_draft,roundtrip_fail,role,lm_params_B
+afriquegemma_4b,0.552,0.6064,0.5792,0.5799,0.605,0.5924,0.0223,True,0,candidate,3.88
+translatepsy_2b,0.5607,0.6077,0.5842,0.5584,0.5716,0.565,-0.034,True,0,reference (M1 base; not a candidate),1.88
+afriqueqwen35_4b_instruct,0.5591,0.6179,0.5885,0.6256,0.6475,0.6366,0.0756,True,0,candidate,4.21

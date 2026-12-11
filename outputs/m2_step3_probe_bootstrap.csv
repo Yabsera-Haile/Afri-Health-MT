@@ -1,0 +1,5 @@
+a,b,with_draft,delta_bpc,ci95_low,ci95_high,p_two_sided,n_boot
+afriqueqwen35_4b_instruct,afriquegemma_4b,True,0.0094,0.0072,0.0116,0.0,1000
+afriqueqwen35_4b_instruct,afriquegemma_4b,False,0.0441,0.0415,0.0471,0.0,1000
+afriqueqwen35_4b_instruct,translatepsy_2b,True,0.0043,0.0018,0.0072,0.002,1000
+afriquegemma_4b,translatepsy_2b,True,-0.005,-0.0077,-0.0023,0.0,1000

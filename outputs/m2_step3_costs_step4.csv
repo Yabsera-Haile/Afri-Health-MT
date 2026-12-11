@@ -1,0 +1,9 @@
+item,gpu,hours,units,model
+"training (1 epoch, 118 steps)",L4,4.58,11.0,afriqueqwen35_4b_instruct
+"selection: 1 checkpoint(s), generation + SSA-COMET",L4,3.42,8.2,afriqueqwen35_4b_instruct
+"selection: 2 checkpoint(s), generation + SSA-COMET",L4,6.83,16.4,afriqueqwen35_4b_instruct
+"selection: 3 checkpoint(s), generation + SSA-COMET",L4,10.25,24.6,afriqueqwen35_4b_instruct
+"training (1 epoch, 118 steps)",L4,2.87,6.9,afriquegemma_4b
+"selection: 1 checkpoint(s), generation + SSA-COMET",L4,3.32,8.0,afriquegemma_4b
+"selection: 2 checkpoint(s), generation + SSA-COMET",L4,6.65,16.0,afriquegemma_4b
+"selection: 3 checkpoint(s), generation + SSA-COMET",L4,9.97,23.9,afriquegemma_4b

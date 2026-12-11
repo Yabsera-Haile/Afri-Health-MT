@@ -1,0 +1,11 @@
+model,dataset,lang,chunks,ref_tok_per_word,ref_tok_per_char,input_tok_per_word,input_tok_per_char,seq_p50,seq_p95,seq_p99,seq_max,roundtrip_fail
+afriqueqwen35_4b_instruct,afridoc,am,1506,6.88,1.354,3.95,0.676,1508,2287,2722,3483,0
+afriqueqwen35_4b_instruct,afridoc,ha,1506,2.26,0.4,1.88,0.311,839,1269,1520,2068,0
+afriqueqwen35_4b_instruct,afridoc,sw,1506,2.37,0.377,1.87,0.294,762,1138,1306,1721,0
+afriqueqwen35_4b_instruct,afridoc,yo,1506,3.46,0.659,2.62,0.449,1172,1873,2203,3536,0
+afriqueqwen35_4b_instruct,afridoc,zu,1506,3.73,0.398,2.4,0.309,849,1262,1462,1932,0
+afriquegemma_4b,afridoc,am,1506,3.03,0.597,2.12,0.363,706,1111,1331,1747,0
+afriquegemma_4b,afridoc,ha,1506,2.0,0.355,1.72,0.284,689,1079,1263,1885,0
+afriquegemma_4b,afridoc,sw,1506,2.13,0.339,1.74,0.272,622,972,1164,1527,0
+afriquegemma_4b,afridoc,yo,1506,3.1,0.589,2.39,0.41,995,1614,1961,2736,0
+afriquegemma_4b,afridoc,zu,1506,3.45,0.369,2.27,0.292,722,1108,1295,1731,0
