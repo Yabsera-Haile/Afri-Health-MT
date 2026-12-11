@@ -427,10 +427,58 @@ class _StepTimer(TrainerCallback):
         self.times.append(time.time() - self._t)
 
 
+class TargetOnlyLossTrainer(Trainer):
+    """
+    Same causal-LM loss as the default (cross-entropy on every position whose next-token label is not -100, summed
+    and divided by the number of such tokens in the accumulated batch), but the vocabulary logits are computed only
+    at those positions (logits_to_keep = boolean mask) instead of over the whole prompt + target. With ~250k-token
+    vocabularies the full-sequence logits dominate training memory; the loss value and gradients are unchanged.
+    """
+    loss_is_scaled_for_ga = True        # normalised below over the accumulated batch (or divided by the GA steps)
+
+    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+        import torch.nn.functional as F
+        inputs = dict(inputs)
+        labels = inputs.pop("labels")
+        shift = labels[:, 1:]
+        keep = torch.zeros_like(labels, dtype=torch.bool)
+        keep[:, :-1] = shift != -100
+        out = model(**inputs, logits_to_keep=keep, use_cache=False)
+        loss = F.cross_entropy(out.logits.float().reshape(-1, out.logits.shape[-1]), shift[keep[:, :-1]],
+                               reduction="sum")
+        if num_items_in_batch is not None:
+            loss = loss / num_items_in_batch
+        else:
+            loss = loss / keep.sum().clamp(min=1) / self.current_gradient_accumulation_steps
+        return (loss, out) if return_outputs else loss
+
+
+def longest_batch_memory_check(trainer, train_ds, per_device_batch):
+    """One forward + backward on the `per_device_batch` longest training examples (no optimizer step; gradients
+    cleared). Returns peak GPU memory in GB. Raises torch.OutOfMemoryError if the worst batch of the full run
+    would not fit, so a long run cannot fail hours in."""
+    lengths = [len(x) for x in train_ds["input_ids"]]
+    idx = sorted(range(len(lengths)), key=lambda i: -lengths[i])[:per_device_batch]
+    batch = trainer.data_collator([train_ds[i] for i in idx])
+    batch = {k: v.to(trainer.args.device) for k, v in batch.items()}
+    model = trainer.model
+    model.train()
+    torch.cuda.reset_peak_memory_stats()
+    with trainer.compute_loss_context_manager():
+        loss = trainer.compute_loss(model, batch)
+    trainer.accelerator.backward(loss)
+    model.zero_grad(set_to_none=True)
+    del loss, batch
+    return {"longest_batch_len": max(lengths[i] for i in idx),
+            "longest_batch_peak_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2)}
+
+
 def train(cfg, model, tokenizer, train_ds, eval_ds, training_config, smoke_test=False, smoke_steps=50,
-          resume="auto", smoke_warmup=2):
+          resume="auto", smoke_warmup=2, target_only_loss=False):
     """Smoke test: smoke_steps optimizer steps, no saving/eval; trainer.smoke_stats = seconds/step over the steps
-    after the first smoke_warmup, peak GPU memory, tokens per step (padded batch), projected full-run hours."""
+    after the first smoke_warmup, peak GPU memory, tokens per step (padded batch), projected full-run hours.
+    target_only_loss: TargetOnlyLossTrainer (logits only where labels != -100; M2 editor). A smoke test then first
+    checks memory on the longest training batch."""
     tc = copy.deepcopy(training_config)
 
     if smoke_test:
@@ -452,10 +500,15 @@ def train(cfg, model, tokenizer, train_ds, eval_ds, training_config, smoke_test=
 
     args = TrainingArguments(**tc)
     timer = _StepTimer()
-    trainer = Trainer(model=model, args=args, train_dataset=train_ds,
-                      eval_dataset=None if smoke_test else eval_ds,
-                      data_collator=get_collator(cfg, tokenizer, model), callbacks=[timer] if smoke_test else None)
+    trainer_cls = TargetOnlyLossTrainer if target_only_loss else Trainer
+    trainer = trainer_cls(model=model, args=args, train_dataset=train_ds,
+                          eval_dataset=None if smoke_test else eval_ds,
+                          data_collator=get_collator(cfg, tokenizer, model), callbacks=[timer] if smoke_test else None)
 
+    mem_check = None
+    if smoke_test and target_only_loss and torch.cuda.is_available():
+        mem_check = longest_batch_memory_check(trainer, train_ds, tc["per_device_train_batch_size"])
+        print("longest-batch memory check:", mem_check)
     if smoke_test and torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
     trainer.train(resume_from_checkpoint=do_resume)
@@ -472,7 +525,7 @@ def train(cfg, model, tokenizer, train_ds, eval_ds, training_config, smoke_test=
             "peak_mem_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2) if torch.cuda.is_available() else None,
             "peak_reserved_gb": round(torch.cuda.max_memory_reserved() / 1e9, 2) if torch.cuda.is_available() else None,
             "eff_batch": eff_batch, "full_run_steps": total_steps,
-            "full_run_hours": round(sec * total_steps / 3600, 2)}
+            "full_run_hours": round(sec * total_steps / 3600, 2), **(mem_check or {})}
         print(f"~{sec:.1f}s/step (steps {smoke_warmup + 1}-{steps_done}) -> full run ~{sec * total_steps / 3600:.1f} h "
               f"({total_steps} steps); peak memory {trainer.smoke_stats['peak_mem_gb']} GB")
     else:
