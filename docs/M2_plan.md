@@ -66,3 +66,31 @@ zero-shot TranslatePsy. SSA-COMET-QE is likewise report-only.
   translations of MADLAD-400, Instruct Mix, Asia-Europe Mix) does not include AFRIDOC-MT; the paper used
   AFRIDOC-MT train only to calibrate filter thresholds and in one ablation. AFRIDOC English sources may occur
   in MADLAD web text (unverifiable). No cross-fitting needed for its train drafts (decision at Step 3).
+
+## Step 4: editor training and selection (rules fixed 2026-12-12, before any M2 output)
+- Base: `McGill-NLP/AfriqueGemma-4B` @ 9a2e30b3 (Step 3), plain template `editor-prompt-v1`, target = numbered
+  reference chunk + EOS, prompt tokens masked (-100), no truncation (asserted). L4; GPU recorded in run_info.
+- Training data: AFRIDOC train `ft_crossfit` drafts only, numbered 3-5-sentence chunks within documents (Step 3
+  chunking). Every chunk containing a `shared_across_folds` row (259 rows; their drafts are in-sample) is dropped;
+  rows and chunks removed are reported. Copy share reported: chunks whose draft is identical to the reference, and
+  with chunk chrF++ >= 90 against it.
+- Training: LoRA r16 / alpha 32 / dropout 0.05 on all language-model linear layers (no vision tower, no lm_head),
+  effective batch 64 (4 x 16), 1 epoch; as M1: learning rate 1e-4, cosine, warmup 3%, weight decay 0, max grad norm
+  1.0, no label smoothing, bf16, seed 42. Loss on target positions only (same loss, less memory). Checkpoints every
+  20 steps (resume only); dev bits per character at steps 40, 80 and final.
+- Selection: rule `M1/m2_selection.json` m2-selection-v3 (shortlist <= 2 checkpoints by dev bpc, then the v2 rule).
+- Generation engine: vLLM if >= 2x faster than batched transformers (50 chunks) and >= 70% identical sentences with
+  mean chrF++ >= 95 against transformers greedy (20 chunks); if LoRA will not load in vLLM, the merged adapter is
+  tried. The chosen engine is used for all M2 generation (dev now, test in Step 5).
+- Dev sets: AFRIDOC validation (all chunks) and TICO-19 dev, NLLB-ft (`ft_full`) drafts. A chunk output whose
+  numbering does not give exactly lines 1..n is scored raw with all its text on the chunk's first sentence and the
+  others empty (share reported per language); the gated system falls back to the draft for it.
+- Copy rate: a selected editor with > 80% of chunks identical to the draft is labelled "mostly copies" (report only,
+  never a selection criterion).
+- Gate (reference-free, frozen on dev before Step 5), per chunk: fall back to the draft if the edit loses numbering,
+  is degenerate, hits the token limit, or has a number/calendar error (against the source) that the draft does not
+  have. If the draft also fails a rule check, output the draft and flag the chunk for review. Variant "edit only
+  flagged": the edit is used only for chunks whose draft fails a rule check, and only if the edit passes; all other
+  chunks keep the draft (built from the same outputs, no new generation).
+- M1 on the dev sets only if vLLM qualifies (otherwise M1 vs M2 is compared on test in Step 5).
+- Test sets are not touched in Step 4.

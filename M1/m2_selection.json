@@ -1,5 +1,5 @@
 {
-  "rule_version": "m2-selection-v2",
+  "rule_version": "m2-selection-v3",
   "fixed_before_any_m2_training": true,
   "description": "M2 checkpoint selection. (1) Gate: keep checkpoints whose TICO-19 DEV chrF++ (corpus chrF++ per language, NFC/whitespace-normalised as dev_scores, macro-averaged over am/ha/sw/zu) is at least that of the NLLB-ft draft they edit (the same draft file, same sentences). (2) Among the kept checkpoints, the nllb600_ft criterion on AFRIDOC-MT validation: checkpoints whose SSA-COMET is within comet_tol of the best kept checkpoint, then the highest chrF++. (3) If no checkpoint passes the gate: the highest TICO-19 dev chrF++, flagged. TICO-19 TEST is never used for any selection decision.",
   "gate": {
@@ -44,6 +44,22 @@
       ],
       "why": "Fine-tuning on AFRIDOC-MT mostly teaches its reference style (side track: zero-shot TranslatePsy beats M1 and NLLB-ft on TICO-19), so selection must not reward AFRIDOC style alone and the selection set must not overlap evaluation or training text.",
       "unchanged": "gate (TICO-19 dev chrF++ avg am/ha/sw/zu >= the edited NLLB-ft draft), primary criterion (AFRIDOC validation chrF++ among checkpoints within 0.005 SSA-COMET of the best), flagged fallback"
+    },
+    {
+      "version": "m2-selection-v3",
+      "date": "2026-12-12",
+      "decided_before_any_m2_output": true,
+      "changes": [
+        "Shortlist by dev bits per character before any generation (see 'shortlist'): at most 2 checkpoints are generated and scored on the dev sets.",
+        "Generation engine: vLLM if, on the L4, it is >= 2x faster than batched transformers on 50 dev chunks AND on a 20-chunk spot check >= 70% of sentences are identical to transformers greedy with mean chrF++ (vLLM vs transformers) >= 95; otherwise transformers. The chosen engine (and version) is used for ALL M2 generation (dev in Step 4, test in Step 5) and recorded in run_info."
+      ],
+      "why": "Generation for checkpoint selection is the largest Step 4 cost (~3 h per checkpoint with transformers on the L4); bits per character needs no generation.",
+      "unchanged": "v2 gate and primary criterion; the AFRIDOC-only choice is still reported; test sets are never used for selection"
     }
-  ]
+  ],
+  "shortlist": {
+    "candidates": "editor checkpoints at steps 40, 80 and the final step (checkpoints every 20 steps exist only for resuming)",
+    "metric": "teacher-forced bits per character of the reference with draft on the Step 3 probe chunks (outputs/m2_step3_probe_chunks.json: 100 chunks per dataset x language, AFRIDOC validation + TICO-19 dev, NLLB-ft drafts), pooled within (dataset, language), macro over languages per dataset, mean of the two datasets (evaluate.probe_summary)",
+    "rule": "shortlist = the lowest-bpc checkpoint, plus the final checkpoint if different (at most 2). Only shortlisted checkpoints are generated on the dev sets; the v2 rule (TICO-19 dev gate, then AFRIDOC validation SSA-COMET within 0.005 then chrF++) chooses among them."
+  }
 }
