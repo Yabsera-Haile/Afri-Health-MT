@@ -3341,9 +3341,10 @@ def editor_generate_check(model, tokenizer, examples, max_new_tokens=None):
 
 def project_step4_cost(n_train_chunks, sec_per_step, eff_batch=64, epochs=1, overhead_h=0.25,
                        sel_target_tokens=None, sec_per_gen_token=None, comet_h_per_checkpoint=0.08,
-                       units_per_hour=A100_UNITS_PER_HOUR, checkpoints=(1, 2, 3)):
+                       units_per_hour=A100_UNITS_PER_HOUR, checkpoints=(1, 2, 3), gpu="A100"):
     """
-    Projected Step 4 A100 hours/units. training = optimizer steps x measured seconds/step + overhead (load, save,
+    Projected Step 4 hours/units on `gpu` (the GPU the timings were measured on, charged at units_per_hour).
+    training = optimizer steps x measured seconds/step + overhead (load, save,
     tokenise). Checkpoint selection (reported separately; NOT part of the <= 30-unit training rule): generating the
     selection sets (sel_target_tokens = expected target tokens) at the measured seconds per generated token, plus
     SSA-COMET (~0.08 h per checkpoint for ~8.8k sentences, from Step 2's timing).
@@ -3352,28 +3353,35 @@ def project_step4_cost(n_train_chunks, sec_per_step, eff_batch=64, epochs=1, ove
     import pandas as pd
     steps = math.ceil(n_train_chunks / eff_batch) * epochs
     train_h = steps * sec_per_step / 3600 + overhead_h
-    rows = [{"item": f"training ({epochs} epoch, {steps} steps)", "a100_h": round(train_h, 2),
+    rows = [{"item": f"training ({epochs} epoch, {steps} steps)", "gpu": gpu, "hours": round(train_h, 2),
              "units": round(train_h * units_per_hour, 1)}]
     if sel_target_tokens and sec_per_gen_token:
         per = sel_target_tokens * sec_per_gen_token / 3600 + comet_h_per_checkpoint
         for k in checkpoints:
-            rows.append({"item": f"selection: {k} checkpoint(s), generation + SSA-COMET", "a100_h": round(k * per, 2),
-                         "units": round(k * per * units_per_hour, 1)})
+            rows.append({"item": f"selection: {k} checkpoint(s), generation + SSA-COMET", "gpu": gpu,
+                         "hours": round(k * per, 2), "units": round(k * per * units_per_hour, 1)})
     return pd.DataFrame(rows)
 
 
 def project_step5_cost(n_sentences, tokens_per_sentence, sec_per_gen_token, l4_slowdown=(2.5, 5.0),
-                       l4_rates=(2.0, 4.0), units_per_hour=A100_UNITS_PER_HOUR):
+                       l4_rates=(2.0, 4.0), units_per_hour=A100_UNITS_PER_HOUR, gpu="A100"):
     """
     Projected Step 5 generation cost from sentence COUNTS only (no test text is read): n_sentences {(set, lang): n}
     x tokens_per_sentence {(set, lang): mean target tokens per sentence measured on the matching dev/validation
-    chunks} x seconds per generated token measured on the A100. L4 hours are A100 hours x an assumed slowdown range
-    (2.5x = compute ratio, 5x = memory-bandwidth ratio; not measured), at each L4 rate.
+    chunks} x seconds per generated token measured on `gpu`. If measured on an A100, L4 hours are A100 hours x an
+    assumed slowdown range (2.5x = compute ratio, 5x = memory-bandwidth ratio; not measured); if measured on the L4,
+    the measured hours are used as they are. Either way, priced at each L4 rate.
     """
     import pandas as pd
     toks = sum(n * tokens_per_sentence[k] for k, n in n_sentences.items())
-    a100_h = toks * sec_per_gen_token / 3600
-    rows = [{"gpu": "A100 (measured rate)", "hours": round(a100_h, 2), "units": round(a100_h * units_per_hour, 1)}]
+    h = toks * sec_per_gen_token / 3600
+    rows = [{"gpu": f"{gpu} at {units_per_hour:g} units/h (measured)", "hours": round(h, 2),
+             "units": round(h * units_per_hour, 1)}]
+    if gpu == "L4":
+        for rate in l4_rates:
+            rows.append({"gpu": f"L4 at {rate:g} units/h (measured)", "hours": round(h, 2), "units": round(h * rate, 1)})
+        return pd.DataFrame(rows), round(toks)
+    a100_h = h
     for rate in l4_rates:
         lo, hi = a100_h * l4_slowdown[0], a100_h * l4_slowdown[1]
         rows.append({"gpu": f"L4 at {rate:g} units/h (assumed {l4_slowdown[0]:g}-{l4_slowdown[1]:g}x slower)",

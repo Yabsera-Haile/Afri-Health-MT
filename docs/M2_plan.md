@@ -47,6 +47,9 @@ zero-shot TranslatePsy. SSA-COMET-QE is likewise report-only.
   is <= 30 units; within 0.02 bpc -> not TranslatePsy-derived first, then fewer language-model parameters.
 - Flag (never exclude) a model whose draft lowers bpc by < 10% relative to no draft; absolute values reported.
 - Run on the A100 only; smoke test 10 LoRA steps per candidate, first 2 not timed. Step 5 projected at L4 2 and 4 units/h.
+- Change 2026-12-11 (before any run; no A100 available): Step 3 may run on an L4 (2.4 units/h). All three models are
+  probed on the same GPU. The <= 30-unit Step 4 rule is then priced on the measured L4 time at 2.4 units/h, and Step 5
+  uses measured L4 time (no assumed slowdown). The GPU is recorded in run_info.
 
 ## Data use
 - TICO-19 test and FLORES devtest stay untouched until the final M2 evaluation (drafts for them are generated in

@@ -121,7 +121,9 @@ def test_choose_editor_rules():
 def test_cost_projections():
     t = ev.project_step4_cost(8800, 30.0, eff_batch=64, overhead_h=0.0, sel_target_tokens=360000,
                               sec_per_gen_token=0.01, comet_h_per_checkpoint=0.0, checkpoints=(2,))
-    assert t.iloc[0]["a100_h"] == pytest.approx(138 * 30 / 3600, abs=0.01)
-    assert t.iloc[1]["a100_h"] == pytest.approx(2.0)
+    assert t.iloc[0]["hours"] == pytest.approx(138 * 30 / 3600, abs=0.01)
+    assert t.iloc[1]["hours"] == pytest.approx(2.0)
     s, toks = ev.project_step5_cost({("afridoc", "am"): 100}, {("afridoc", "am"): 36.0}, 1.0)
     assert toks == 3600 and s.iloc[0]["hours"] == 1.0 and s.iloc[1]["hours"] == "2.5-5.0"
+    s, _ = ev.project_step5_cost({("afridoc", "am"): 100}, {("afridoc", "am"): 36.0}, 1.0, units_per_hour=2.4, gpu="L4")
+    assert list(s.units) == [2.4, 2.0, 4.0] and list(s.hours) == [1.0, 1.0, 1.0]           # measured on L4: no slowdown
