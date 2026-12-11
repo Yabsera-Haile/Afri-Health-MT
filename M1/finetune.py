@@ -460,7 +460,8 @@ class TargetOnlyLossTrainer(Trainer):
         hidden = out.logits.reshape(-1, out.logits.shape[-1])
 
         def ce_sum(h, t):
-            return F.cross_entropy(lm_head(h).float(), t, reduction="sum")
+            # inside trainer.train() accelerate converts model outputs to fp32: back to the lm_head dtype (bf16)
+            return F.cross_entropy(lm_head(h.to(lm_head.weight.dtype)).float(), t, reduction="sum")
         loss = hidden.new_zeros((), dtype=torch.float32)
         for i in range(0, hidden.shape[0], self.ce_chunk):
             loss = loss + checkpoint(ce_sum, hidden[i:i + self.ce_chunk], targets[i:i + self.ce_chunk],
