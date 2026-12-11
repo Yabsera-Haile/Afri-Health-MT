@@ -127,3 +127,40 @@ def test_cost_projections():
     assert toks == 3600 and s.iloc[0]["hours"] == 1.0 and s.iloc[1]["hours"] == "2.5-5.0"
     s, _ = ev.project_step5_cost({("afridoc", "am"): 100}, {("afridoc", "am"): 36.0}, 1.0, units_per_hour=2.4, gpu="L4")
     assert list(s.units) == [2.4, 2.0, 4.0] and list(s.hours) == [1.0, 1.0, 1.0]           # measured on L4: no slowdown
+
+
+def test_build_editor_records_drops_shared_chunks_and_reports_copy_share():
+    recs = _records([10, 4], split="train", system="ft_crossfit")          # chunks: doc0 [5, 5], doc1 [4]
+    for r in recs:
+        r["fold"] = "A"
+        r["shared_across_folds"] = False
+        if r["doc_id"] == 1:
+            r["draft"] = r["reference"]                                    # doc1 chunk: draft == reference
+    shared_row = next(r for r in recs if r["doc_id"] == 0 and r["position_in_doc"] == 7)
+    shared_row["shared_across_folds"] = True                               # in doc0's second chunk
+    kept, rep = pdata.build_editor_records(recs, folds={"row_fold": ["A"] * len(recs)})
+    allr = rep[rep.lang == "all"].iloc[0]
+    assert len(kept) == 2 and allr["chunks"] == 3 and allr["chunks_removed"] == 1
+    assert allr["shared_rows"] == 1 and allr["rows_removed"] == 5 and allr["rows_kept"] == 9
+    assert allr["draft_identical_%"] == 50.0 and allr["draft_chrfpp_ge_90_%"] == 50.0
+    assert all(shared_row["row_id"] not in c["row_ids"] for c in kept)
+    with pytest.raises(ValueError):                                        # disagreeing shared set
+        pdata.build_editor_records(recs, shared=set())
+    with pytest.raises(ValueError):                                        # not ft_crossfit train
+        pdata.build_editor_records(_records([4]))
+    with pytest.raises(ValueError):                                        # fold mismatch
+        pdata.build_editor_records(recs, folds={"row_fold": ["B"] * len(recs)})
+
+
+def test_editor_dev_bpc_and_shortlist():
+    rows = []
+    for m, nll in (("step40", 2.0), ("step80", 1.0), ("step115", 1.5)):
+        for ds, langs in (("afridoc", ("am", "sw")), ("tico19", ("am",))):
+            for lang in langs:
+                rows.append({"model": m, "id": f"{ds}-{lang}", "dataset": ds, "lang": lang, "with_draft": True,
+                             "nll_nats": nll * math.log(2) * 10, "chars": 10, "n_target": 5})
+                rows.append(rows[-1] | {"with_draft": False, "nll_nats": 99.0})       # ignored
+    per, head = ev.editor_dev_bpc(rows)
+    assert list(head.model) == ["step80", "step115", "step40"] and head.iloc[0]["bpc"] == 1.0
+    assert ev.shortlist_checkpoints(head, "step115") == ["step80", "step115"]
+    assert ev.shortlist_checkpoints(head, "step80") == ["step80"]

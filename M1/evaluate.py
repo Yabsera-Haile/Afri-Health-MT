@@ -3254,6 +3254,34 @@ def probe_summary(rows, gap_flag=STEP3_GAP_FLAG):
     return per_lang, pd.DataFrame(head).sort_values("bpc_with_draft").reset_index(drop=True)
 
 
+def editor_dev_bpc(rows):
+    """
+    M2 Step 4 dev bits per character (with draft) per checkpoint, averaged as in Step 3 (rule m2-selection-v3):
+    pooled within (dataset, language) -> macro over languages per dataset -> mean of the datasets.
+    rows: editor_nll_probe rows (model = checkpoint name, e.g. 'step40'; with_draft rows only are used).
+    Returns (per_language, headline sorted by bpc).
+    """
+    import pandas as pd
+    df = pd.DataFrame(rows)
+    df = df[df.with_draft]
+    per = pd.DataFrame([{"model": m, "dataset": ds, "lang": lang, "chunks": len(g), "bpc": round(_pooled_bpc(g), 4)}
+                        for (m, ds, lang), g in df.groupby(["model", "dataset", "lang"])])
+    head = []
+    for m, g in per.groupby("model"):
+        by_ds = g.groupby("dataset")["bpc"].mean()
+        head.append({"model": m, **{f"bpc_{ds}": round(v, 4) for ds, v in by_ds.items()}, "bpc": round(by_ds.mean(), 4),
+                     "chunks": int(g.chunks.sum())})
+    return per, pd.DataFrame(head).sort_values(["bpc", "model"]).reset_index(drop=True)
+
+
+def shortlist_checkpoints(headline, final_name):
+    """Rule m2-selection-v3: the lowest-bpc checkpoint, plus the final checkpoint if different (at most 2)."""
+    best = headline.sort_values(["bpc", "model"], kind="stable").iloc[0]["model"]
+    if final_name not in set(headline["model"]):
+        raise ValueError(f"final checkpoint {final_name} has no dev bpc")
+    return [best] + ([final_name] if final_name != best else [])
+
+
 def probe_bootstrap(rows, a, b, with_draft=True, n=1000, seed=42):
     """
     Paired bootstrap of the headline bpc difference a - b (same chunks for both models): chunks are resampled within

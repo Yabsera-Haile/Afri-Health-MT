@@ -12,7 +12,10 @@ def ck(name, gate, chrfpp, comet):
 def test_rule_file_is_the_agreed_rule():
     r = ev.load_m2_selection_rule()
     assert r["gate"]["split"] == "dev" and r["gate"]["langs"] == ["am", "ha", "sw", "zu"]
-    assert r["rule_version"] == "m2-selection-v2" and r["amendments"][0]["decided_before_any_m2_output"]
+    assert r["rule_version"] == "m2-selection-v3"
+    assert all(a["decided_before_any_m2_output"] for a in r["amendments"])
+    assert [a["version"] for a in r["amendments"]] == ["m2-selection-v2", "m2-selection-v3"]
+    assert "at most 2" in r["shortlist"]["rule"]
     assert r["gate"]["comparison"] == ">=" and r["primary"]["comet_tol"] == 0.005
     assert "tico19 test" in r["never_used_for_selection"]
 

@@ -666,6 +666,54 @@ def editor_fertility_report(tokenizers, styles, chunks):
   return pd.DataFrame(rows), lengths
 
 
+def build_editor_records(drafts, folds=None, shared=None, min_n=3, max_n=5):
+  """
+  M2 Step 4 training chunks from the cross-fitted AFRIDOC train drafts (draft_system 'ft_crossfit' only), chunked
+  exactly like the Step 3 probe (editor_chunks). Every chunk that contains a shared_across_folds row is dropped
+  whole (its draft is in-sample: the fold model saw that sentence + reference), so chunk boundaries stay those of
+  Step 3. shared: row_ids to treat as shared (default: the records' shared_across_folds field; if both are given
+  they must agree). folds: data/folds_train.json ({"row_fold": [...]}) to check every record's fold.
+  Returns (kept chunks, per-language report DataFrame incl. an 'all' row) with rows/chunks removed and the copy
+  share of the kept chunks: draft identical to the reference, and chunk chrF++ (sentences joined by spaces,
+  NFC/whitespace-normalised) >= 90.
+  """
+  import pandas as pd
+  import sacrebleu
+  bad = {(r["draft_system"], r["split"]) for r in drafts} - {("ft_crossfit", "train")}
+  if bad:
+    raise ValueError(f"build_editor_records takes ft_crossfit train drafts only, got {sorted(bad)}")
+  field = {r["row_id"] for r in drafts if r.get("shared_across_folds")}
+  if shared is None:
+    shared = field
+  elif set(shared) != field:
+    raise ValueError(f"shared rows given ({len(set(shared))}) differ from the records' flag ({len(field)})")
+  shared = set(shared)
+  if folds is not None:
+    wrong = [r["row_id"] for r in drafts if r.get("fold") != folds["row_fold"][r["row_id"]]]
+    if wrong:
+      raise ValueError(f"{len(wrong)} records whose fold differs from folds['row_fold'] (e.g. row {wrong[0]})")
+  chunks = editor_chunks(drafts, min_n, max_n)
+  kept = [c for c in chunks if not shared & set(c["row_ids"])]
+  chrf = sacrebleu.metrics.CHRF(word_order=2)
+  join = lambda xs: " ".join(_one_line(x) for x in xs)
+  copy = {c["id"]: (join(c["draft"]) == join(c["reference"]),
+                    chrf.sentence_score(join(c["draft"]), [join(c["reference"])]).score) for c in kept}
+  rows = []
+  for lang in sorted({c["trg"] for c in chunks}) + ["all"]:
+    sel = lambda cs: [c for c in cs if lang == "all" or c["trg"] == lang]
+    ca, ck = sel(chunks), sel(kept)
+    cp = [copy[c["id"]] for c in ck]
+    rows.append({"lang": lang, "rows": sum(c["n_sentences"] for c in ca),
+                 "shared_rows": sum(len(shared & set(c["row_ids"])) for c in ca),
+                 "chunks": len(ca), "chunks_removed": len(ca) - len(ck),
+                 "rows_removed": sum(c["n_sentences"] for c in ca) - sum(c["n_sentences"] for c in ck),
+                 "chunks_kept": len(ck), "rows_kept": sum(c["n_sentences"] for c in ck),
+                 "draft_identical_%": round(100 * sum(i for i, _ in cp) / max(len(cp), 1), 2),
+                 "draft_chrfpp_ge_90_%": round(100 * sum(s >= 90 for _, s in cp) / max(len(cp), 1), 2),
+                 "draft_chrfpp_median": round(float(np.median([s for _, s in cp])), 2) if cp else None})
+  return kept, pd.DataFrame(rows)
+
+
 def editor_max_len(lengths, multiple=64):
   """Training max_len = longest sequence over the training chunks, rounded up to a multiple of 64 (no chunk dropped)."""
   return int(-(-max(lengths) // multiple) * multiple)

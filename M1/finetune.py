@@ -539,8 +539,40 @@ def memory_profile(trainer, train_ds, quantiles=(0.5, 0.9, 0.95, 0.99, 0.999, 1.
     return rows
 
 
+class DevBpcCallback(TrainerCallback):
+    """
+    M2 Step 4: teacher-forced dev bits per character (evaluate.editor_nll_probe) on fixed editor examples, after the
+    checkpoint saves at `at_steps` and at the end of training (final weights). Rows go to
+    {out_dir}/dev_bpc_step{N}.jsonl (model name 'step{N}'); the probe resumes from that file, so a run that crashed
+    mid-evaluation can finish it (evaluate_saved_checkpoint in the notebook). The model is put back in train mode.
+    """
+    def __init__(self, examples, tokenizer, out_dir, at_steps=(40, 80)):
+        self.examples, self.tokenizer, self.out_dir, self.at_steps = examples, tokenizer, out_dir, set(at_steps)
+        self.done = {}
+
+    def run(self, model, step):
+        from evaluate import editor_nll_probe
+        os.makedirs(self.out_dir, exist_ok=True)
+        was_training = model.training
+        t0 = time.time()
+        rows = editor_nll_probe(model, self.tokenizer, self.examples, f"step{step}",
+                                out_path=os.path.join(self.out_dir, f"dev_bpc_step{step}.jsonl"))
+        if was_training:
+            model.train()
+        self.done[step] = round(time.time() - t0)
+        print(f"[dev bpc] step {step}: {len(rows)} rows in {self.done[step]} s")
+
+    def on_save(self, args, state, control, model=None, **kw):
+        if state.global_step in self.at_steps and state.global_step not in self.done:
+            self.run(model, state.global_step)
+
+    def on_train_end(self, args, state, control, model=None, **kw):
+        if state.global_step not in self.done:
+            self.run(model, state.global_step)
+
+
 def train(cfg, model, tokenizer, train_ds, eval_ds, training_config, smoke_test=False, smoke_steps=50,
-          resume="auto", smoke_warmup=2, target_only_loss=False):
+          resume="auto", smoke_warmup=2, target_only_loss=False, callbacks=None):
     """Smoke test: smoke_steps optimizer steps, no saving/eval; trainer.smoke_stats = seconds/step over the steps
     after the first smoke_warmup, peak GPU memory, tokens per step (padded batch), projected full-run hours.
     target_only_loss: TargetOnlyLossTrainer (logits only where labels != -100; M2 editor). A smoke test then first
@@ -569,7 +601,8 @@ def train(cfg, model, tokenizer, train_ds, eval_ds, training_config, smoke_test=
     trainer_cls = TargetOnlyLossTrainer if target_only_loss else Trainer
     trainer = trainer_cls(model=model, args=args, train_dataset=train_ds,
                           eval_dataset=None if smoke_test else eval_ds,
-                          data_collator=get_collator(cfg, tokenizer, model), callbacks=[timer] if smoke_test else None)
+                          data_collator=get_collator(cfg, tokenizer, model),
+                          callbacks=([timer] if smoke_test else []) + list(callbacks or []) or None)
 
     mem_check = None
     if smoke_test and target_only_loss and torch.cuda.is_available():
