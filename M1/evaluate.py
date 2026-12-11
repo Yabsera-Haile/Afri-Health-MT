@@ -3163,6 +3163,254 @@ def export_for_annotation(template_df, system_outputs, units_ds, ids, lang, come
     return pd.DataFrame(rows, columns=cols)
 
 
+# ----------------------------------------------------------------------------- M2 Step 3: editor-base screening
+# Decided before running (2026-12-11): bits per character (bpc) of the numbered reference given the editor prompt;
+# pooled within (dataset, language), macro-averaged over languages within a dataset, then the mean of AFRIDOC
+# validation and TICO-19 dev. A model whose draft lowers bpc by < 10% (relative) is FLAGGED (not excluded).
+STEP3_GAP_FLAG = 0.10
+STEP3_TIE_BPC = 0.02
+STEP3_MAX_STEP4_UNITS = 30
+A100_UNITS_PER_HOUR = 8.8
+
+
+def editor_nll_probe(model, tokenizer, examples, model_name, out_path=None, save_every=25):
+    """
+    Teacher-forced loss of the numbered reference given the editor prompt (prepare_health_data.editor_prompt ->
+    tokenize_editor, the Step 4 format). Batch size 1 (no padding), no generation; logits only for the target
+    positions (logits_to_keep), log-softmax in float32. One row per example: nll_nats summed over the TARGET tokens
+    (end-of-turn / EOS excluded, so all models score the same characters), chars = characters of the target text,
+    bpc = nll / ln 2 / chars. Rows hold ids and numbers only (no text). Resumes from out_path.
+    """
+    import math, torch
+    from prepare_health_data import tokenize_editor
+    done = {(r["model"], r["id"], r["with_draft"]) for r in load_outputs(out_path)} if out_path else set()
+    model.eval()
+    rows, buf = [], []
+    for ex in examples:
+        if (model_name, ex["id"], ex["with_draft"]) in done:
+            continue
+        t = tokenize_editor(ex, tokenizer)
+        n_p, n_t = t["n_prompt"], t["n_target"]
+        ids = torch.tensor([t["input_ids"]], device=model.device)
+        with torch.no_grad():
+            logits = model(input_ids=ids, attention_mask=torch.ones_like(ids), use_cache=False,
+                           logits_to_keep=n_t + t["n_end"] + 1).logits[0, :n_t].float()
+            gold = ids[0, n_p:n_p + n_t]
+            nll = float(-torch.log_softmax(logits, -1).gather(1, gold[:, None]).sum())
+        chars = len(ex["target"])
+        row = {"model": model_name, "id": ex["id"], "dataset": ex["dataset"], "lang": ex["trg"],
+               "with_draft": ex["with_draft"], "style": ex["style"], "n_sentences": ex["n_sentences"],
+               "n_prompt": n_p, "n_target": n_t, "chars": chars, "nll_nats": round(nll, 4),
+               "bpc": round(nll / math.log(2) / chars, 5), "roundtrip_ok": t["roundtrip_ok"]}
+        rows.append(row); buf.append(row)
+        if out_path and len(buf) >= save_every:
+            save_outputs(buf, out_path, append=True); buf = []
+    if out_path:
+        if buf:
+            save_outputs(buf, out_path, append=True)
+        return [r for r in load_outputs(out_path) if r["model"] == model_name]
+    return rows
+
+
+def _pooled_bpc(df):
+    import math
+    return df["nll_nats"].sum() / math.log(2) / df["chars"].sum()
+
+
+def probe_summary(rows, gap_flag=STEP3_GAP_FLAG):
+    """
+    (per_language, headline) tables from editor_nll_probe rows.
+    per_language: model x dataset x lang: bpc with / without draft (pooled: summed NLL / ln 2 / summed characters),
+      tokens per character, gap_rel = (without - with) / without, flag_ignores_draft = gap_rel < gap_flag.
+    headline: per model, bpc per dataset (macro over that dataset's languages) and the mean of the datasets,
+      with and without draft, gap_rel and the flag (a flag, never an exclusion).
+    """
+    import pandas as pd
+    df = pd.DataFrame(rows)
+    out = []
+    for (m, ds, lang), g in df.groupby(["model", "dataset", "lang"]):
+        w, wo = g[g.with_draft], g[~g.with_draft]
+        r = {"model": m, "dataset": ds, "lang": lang, "chunks": len(w),
+             "bpc_with_draft": round(_pooled_bpc(w), 4) if len(w) else None,
+             "bpc_without_draft": round(_pooled_bpc(wo), 4) if len(wo) else None,
+             "tok_per_char": round(w["n_target"].sum() / w["chars"].sum(), 3) if len(w) else None}
+        if len(w) and len(wo):
+            r["gap_rel"] = round((r["bpc_without_draft"] - r["bpc_with_draft"]) / r["bpc_without_draft"], 4)
+            r["flag_ignores_draft"] = r["gap_rel"] < gap_flag
+        out.append(r)
+    per_lang = pd.DataFrame(out)
+    head = []
+    for m, g in per_lang.groupby("model"):
+        r = {"model": m}
+        for cond in ("with_draft", "without_draft"):
+            by_ds = g.groupby("dataset")[f"bpc_{cond}"].mean()
+            for ds, v in by_ds.items():
+                r[f"bpc_{cond}_{ds}"] = round(v, 4)
+            r[f"bpc_{cond}"] = round(by_ds.mean(), 4)
+        r["gap_rel"] = round((r["bpc_without_draft"] - r["bpc_with_draft"]) / r["bpc_without_draft"], 4)
+        r["flag_ignores_draft"] = r["gap_rel"] < gap_flag
+        r["roundtrip_fail"] = int((~df[df.model == m]["roundtrip_ok"]).sum())
+        head.append(r)
+    return per_lang, pd.DataFrame(head).sort_values("bpc_with_draft").reset_index(drop=True)
+
+
+def probe_bootstrap(rows, a, b, with_draft=True, n=1000, seed=42):
+    """
+    Paired bootstrap of the headline bpc difference a - b (same chunks for both models): chunks are resampled within
+    each (dataset, language) cell, bpc pooled per cell, macro over languages, mean over datasets.
+    Returns delta, 95% CI and a two-sided p-value. Negative delta = a has lower (better) bpc.
+    """
+    import numpy as np
+    import pandas as pd
+    df = pd.DataFrame(rows)
+    df = df[df.with_draft == with_draft]
+    A = df[df.model == a].set_index("id")
+    B = df[df.model == b].set_index("id")
+    if set(A.index) != set(B.index):
+        raise ValueError(f"{a} and {b} were probed on different chunks")
+    rng = np.random.default_rng(seed)
+    ln2 = np.log(2)
+    per_ds = {}
+    obs = {}
+    for (ds, lang), g in A.groupby(["dataset", "lang"]):
+        ids = g.index.to_numpy()
+        na, nb, ch = A.loc[ids, "nll_nats"].to_numpy(), B.loc[ids, "nll_nats"].to_numpy(), A.loc[ids, "chars"].to_numpy()
+        idx = rng.integers(0, len(ids), size=(n, len(ids)))
+        cs = ch[idx].sum(1)
+        diff = (na[idx].sum(1) - nb[idx].sum(1)) / ln2 / cs
+        per_ds.setdefault(ds, []).append(diff)
+        obs.setdefault(ds, []).append((na.sum() - nb.sum()) / ln2 / ch.sum())
+    boot = np.mean([np.mean(v, axis=0) for v in per_ds.values()], axis=0)
+    delta = float(np.mean([np.mean(v) for v in obs.values()]))
+    p = 2 * min((boot <= 0).mean(), (boot >= 0).mean())
+    return {"a": a, "b": b, "with_draft": with_draft, "delta_bpc": round(delta, 4),
+            "ci95_low": round(float(np.percentile(boot, 2.5)), 4), "ci95_high": round(float(np.percentile(boot, 97.5)), 4),
+            "p_two_sided": round(float(min(p, 1.0)), 4), "n_boot": n}
+
+
+def editor_generate_check(model, tokenizer, examples, max_new_tokens=None):
+    """
+    Template sanity check (not scored): greedy decoding of all examples in ONE left-padded batch from the same
+    prompt ids as the probe/training (tokenize_editor). Returns (outputs, throughput) where outputs hold the text
+    (Drive only: it contains model translations of AFRIDOC text) and throughput = generated tokens, seconds,
+    seconds per generated token at this batch size (used only for rough cost projections).
+    """
+    import time, torch
+    from prepare_health_data import tokenize_editor
+    tok = getattr(tokenizer, "tokenizer", tokenizer)
+    tok.padding_side = "left"
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    stop = {tok.eos_token_id}
+    for s in ("<|im_end|>", "<end_of_turn>"):
+        i = tok.convert_tokens_to_ids(s)
+        if isinstance(i, int) and i != tok.unk_token_id:
+            stop.add(i)
+    stop = sorted(x for x in stop if x is not None)
+    prompts = []
+    for ex in examples:
+        t = tokenize_editor(ex, tok)
+        prompts.append(t["input_ids"][:t["n_prompt"]])
+    width = max(map(len, prompts))
+    ids = torch.tensor([[tok.pad_token_id] * (width - len(p)) + p for p in prompts], device=model.device)
+    mask = torch.tensor([[0] * (width - len(p)) + [1] * len(p) for p in prompts], device=model.device)
+    mnt = max_new_tokens or max(max_new_tokens_for("chunk", ex["trg"]) for ex in examples)
+    model.eval()
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+    t0 = time.time()
+    with torch.no_grad():
+        gen = model.generate(input_ids=ids, attention_mask=mask, max_new_tokens=mnt, do_sample=False,
+                             eos_token_id=stop, pad_token_id=tok.pad_token_id)
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+    sec = time.time() - t0
+    outs, total = [], 0
+    for ex, g in zip(examples, gen[:, width:].tolist()):
+        n = len(g)
+        while n and g[n - 1] == tok.pad_token_id:
+            n -= 1
+        ended = any(t in stop for t in g[:n])
+        total += n
+        outs.append({"id": ex["id"], "trg": ex["trg"], "with_draft": ex["with_draft"],
+                     "output": _clean_generation(tok.decode(g[:n], skip_special_tokens=True)),
+                     "n_gen_tokens": n, "hit_limit": (not ended) and n >= mnt})
+    return outs, {"batch": len(examples), "gen_tokens": total, "seconds": round(sec, 1),
+                  "sec_per_gen_token": round(sec / max(total, 1), 5), "max_new_tokens": mnt}
+
+
+def project_step4_cost(n_train_chunks, sec_per_step, eff_batch=64, epochs=1, overhead_h=0.25,
+                       sel_target_tokens=None, sec_per_gen_token=None, comet_h_per_checkpoint=0.08,
+                       units_per_hour=A100_UNITS_PER_HOUR, checkpoints=(1, 2, 3)):
+    """
+    Projected Step 4 A100 hours/units. training = optimizer steps x measured seconds/step + overhead (load, save,
+    tokenise). Checkpoint selection (reported separately; NOT part of the <= 30-unit training rule): generating the
+    selection sets (sel_target_tokens = expected target tokens) at the measured seconds per generated token, plus
+    SSA-COMET (~0.08 h per checkpoint for ~8.8k sentences, from Step 2's timing).
+    """
+    import math
+    import pandas as pd
+    steps = math.ceil(n_train_chunks / eff_batch) * epochs
+    train_h = steps * sec_per_step / 3600 + overhead_h
+    rows = [{"item": f"training ({epochs} epoch, {steps} steps)", "a100_h": round(train_h, 2),
+             "units": round(train_h * units_per_hour, 1)}]
+    if sel_target_tokens and sec_per_gen_token:
+        per = sel_target_tokens * sec_per_gen_token / 3600 + comet_h_per_checkpoint
+        for k in checkpoints:
+            rows.append({"item": f"selection: {k} checkpoint(s), generation + SSA-COMET", "a100_h": round(k * per, 2),
+                         "units": round(k * per * units_per_hour, 1)})
+    return pd.DataFrame(rows)
+
+
+def project_step5_cost(n_sentences, tokens_per_sentence, sec_per_gen_token, l4_slowdown=(2.5, 5.0),
+                       l4_rates=(2.0, 4.0), units_per_hour=A100_UNITS_PER_HOUR):
+    """
+    Projected Step 5 generation cost from sentence COUNTS only (no test text is read): n_sentences {(set, lang): n}
+    x tokens_per_sentence {(set, lang): mean target tokens per sentence measured on the matching dev/validation
+    chunks} x seconds per generated token measured on the A100. L4 hours are A100 hours x an assumed slowdown range
+    (2.5x = compute ratio, 5x = memory-bandwidth ratio; not measured), at each L4 rate.
+    """
+    import pandas as pd
+    toks = sum(n * tokens_per_sentence[k] for k, n in n_sentences.items())
+    a100_h = toks * sec_per_gen_token / 3600
+    rows = [{"gpu": "A100 (measured rate)", "hours": round(a100_h, 2), "units": round(a100_h * units_per_hour, 1)}]
+    for rate in l4_rates:
+        lo, hi = a100_h * l4_slowdown[0], a100_h * l4_slowdown[1]
+        rows.append({"gpu": f"L4 at {rate:g} units/h (assumed {l4_slowdown[0]:g}-{l4_slowdown[1]:g}x slower)",
+                     "hours": f"{lo:.1f}-{hi:.1f}", "units": f"{lo * rate:.1f}-{hi * rate:.1f}"})
+    return pd.DataFrame(rows), round(toks)
+
+
+def choose_editor(headline, step4_units, candidates, text_params, tie=STEP3_TIE_BPC, max_units=STEP3_MAX_STEP4_UNITS,
+                  translatepsy_derived=()):
+    """
+    Step 3 decision rule (fixed 2026-12-11): among `candidates` (reference models are not candidates) whose projected
+    Step 4 training cost <= max_units, the lowest headline bpc with draft; candidates within `tie` bpc of it are
+    ordered by (derived from TranslatePsy, language-model parameters) and the first wins. Draft-gap flags are
+    reported, never used to exclude. Returns a dict with the choice and the trace.
+    """
+    h = headline.set_index("model")
+    trace, ok = [], []
+    for m in candidates:
+        if step4_units[m] > max_units:
+            trace.append(f"{m}: excluded, projected Step 4 training {step4_units[m]:.1f} units > {max_units}")
+        else:
+            ok.append(m)
+    if not ok:
+        return {"choice": None, "trace": trace + ["no candidate within the Step 4 budget"]}
+    best = min(h.loc[ok, "bpc_with_draft"])
+    near = [m for m in ok if h.loc[m, "bpc_with_draft"] - best <= tie]
+    near.sort(key=lambda m: (m in translatepsy_derived, text_params[m]))
+    for m in ok:
+        trace.append(f"{m}: bpc with draft {h.loc[m, 'bpc_with_draft']:.4f}, gap {h.loc[m, 'gap_rel']:.1%}"
+                     + (" (FLAG: draft lowers bpc by < 10%)" if h.loc[m, "flag_ignores_draft"] else "")
+                     + f", Step 4 training {step4_units[m]:.1f} units, {text_params[m] / 1e9:.2f}B LM params")
+    if len(near) > 1:
+        trace.append(f"within {tie} bpc of the best: {near} -> non-TranslatePsy first, then smaller")
+    return {"choice": near[0], "trace": trace,
+            "flags": [m for m in ok if bool(h.loc[m, "flag_ignores_draft"])]}
+
+
 # ----------------------------------------------------------------------------- weekly update tables
 def weekly_update_tables(outputs_dir="outputs", out_path=None):
     """

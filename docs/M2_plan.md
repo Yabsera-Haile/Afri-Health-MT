@@ -34,6 +34,20 @@ and MetricX-24 hybrid **XL** in **QE** mode (TranslatePsy paper, arXiv 2608.1865
 XL with reference was also one of its evaluation metrics. Our MetricX (and SSA-COMET) may therefore favour
 zero-shot TranslatePsy. SSA-COMET-QE is likewise report-only.
 
+## Step 3: editor-base screening (rules fixed 2026-12-11, before any probe run)
+- Candidates: `McGill-NLP/AfriqueQwen3.5-4B-Instruct-v1` @ d9c3c6a6 (card name: Instruct-v2; text-only weights) and
+  `McGill-NLP/AfriqueGemma-4B` @ 9a2e30b3 (base model; Gemma Terms of Use apply). `qvac/TranslatePsy-AfriSLM-2B` @ 49e3c31d
+  is probed as a reference only (not a candidate, no smoke test).
+- Data: NLLB-ft drafts (`drafts-v1`) of AFRIDOC validation and TICO-19 dev, numbered 3-5-sentence chunks
+  (`prepare_health_data.editor_chunks`, prompt `editor-prompt-v1`); 100 chunks per (dataset, language), seed 42, same
+  chunks for every model. No test data.
+- Score: bits per character of the numbered reference given the editor prompt (teacher-forced, bf16, target tokens
+  only), pooled within (dataset, language), macro over languages per dataset, mean of the two datasets.
+- Choice: lowest bpc with draft among candidates whose projected Step 4 training cost (1 epoch, A100 at 8.8 units/h)
+  is <= 30 units; within 0.02 bpc -> not TranslatePsy-derived first, then fewer language-model parameters.
+- Flag (never exclude) a model whose draft lowers bpc by < 10% relative to no draft; absolute values reported.
+- Run on the A100 only; smoke test 10 LoRA steps per candidate, first 2 not timed. Step 5 projected at L4 2 and 4 units/h.
+
 ## Data use
 - TICO-19 test and FLORES devtest stay untouched until the final M2 evaluation (drafts for them are generated in
   Step 2 but their quality is report-only).

@@ -1,7 +1,7 @@
-from transformers import  AutoProcessor,AutoModelForCausalLM,AutoModelForSeq2SeqLM,AutoModelForSequenceClassification, AutoModelForMultimodalLM, TrainingArguments, Trainer, DataCollatorForSeq2Seq, DataCollatorWithPadding
+from transformers import  AutoProcessor,AutoModelForCausalLM,AutoModelForSeq2SeqLM,AutoModelForSequenceClassification, AutoModelForMultimodalLM, TrainingArguments, Trainer, TrainerCallback, DataCollatorForSeq2Seq, DataCollatorWithPadding
 import torch
 from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
-import math, os, glob, copy, hashlib, json
+import math, os, glob, copy, hashlib, json, time
 
 
 Head= {
@@ -55,7 +55,10 @@ def load_model_and_processor(cfg):
             model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=grad_ckpt)
         elif grad_ckpt:
             model.enable_input_require_grads()
-        model = get_peft_model(model, LoraConfig(**cfg["lora_config"]))
+        lora = dict(cfg["lora_config"])
+        if lora.get("target_modules") == "language_model_linear":       # LoRA on the text model only (no vision)
+            lora["target_modules"] = language_model_linear_names(model)
+        model = get_peft_model(model, LoraConfig(**lora))
         model.print_trainable_parameters()
 
     frozen_kw = cfg.get("must_stay_frozen", [])
@@ -66,6 +69,38 @@ def load_model_and_processor(cfg):
         model.eval()
 
     return processor, tokenizer, model
+
+NOT_LANGUAGE_MODEL = ("visual", "vision", "multi_modal_projector", "lm_head", "mtp")
+
+
+def language_model_linear_names(model):
+    """Full names of every nn.Linear of the LANGUAGE model (what "all-linear" means for a text-only editor):
+    vision tower, multimodal projector and lm_head excluded. Full names, so PEFT cannot also match a vision layer
+    that shares a suffix (e.g. q_proj in Gemma 3's SigLIP tower)."""
+    names = [n for n, m in model.named_modules()
+             if isinstance(m, torch.nn.Linear) and not any(k in n for k in NOT_LANGUAGE_MODEL)]
+    assert names, "no language-model linear layers found"
+    return names
+
+
+def language_model_params(model):
+    """Parameters of the language model (embeddings included, vision tower / projector excluded; tied weights once)."""
+    seen, total = set(), 0
+    for n, p in model.named_parameters():
+        if any(k in n for k in ("visual", "vision", "multi_modal_projector")) or id(p) in seen:
+            continue
+        seen.add(id(p)); total += p.numel()
+    return total
+
+
+def editor_train_dataset(examples, tokenizer, max_len):
+    """datasets.Dataset (input_ids, labels, attention_mask) of editor examples (prepare_health_data.editor_prompt),
+    tokenised exactly as the Step 3 probe (prepare_health_data.tokenize_editor). Raises if any example > max_len."""
+    from datasets import Dataset
+    from prepare_health_data import tokenize_editor
+    rows = [tokenize_editor(ex, tokenizer, max_len=max_len) for ex in examples]
+    return Dataset.from_dict({k: [r[k] for r in rows] for k in ("input_ids", "labels", "attention_mask")})
+
 
 def push_adapter_to_hub(folder, repo_name, tag=None, private=True, commit_message=None,
                         ignore_patterns=("training_args.bin", "optimizer.pt", "scheduler.pt",
@@ -376,8 +411,26 @@ def delete_checkpoints(output_dir, keep, dry_run=True):
     return targets
 
 
+class _StepTimer(TrainerCallback):
+    """Wall-clock time of every optimizer step (smoke tests: seconds/step without the warm-up steps)."""
+    def __init__(self):
+        self.times, self._t = [], None
+
+    def on_step_begin(self, args, state, control, **kw):
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        self._t = time.time()
+
+    def on_step_end(self, args, state, control, **kw):
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        self.times.append(time.time() - self._t)
+
+
 def train(cfg, model, tokenizer, train_ds, eval_ds, training_config, smoke_test=False, smoke_steps=50,
-          resume="auto"):
+          resume="auto", smoke_warmup=2):
+    """Smoke test: smoke_steps optimizer steps, no saving/eval; trainer.smoke_stats = seconds/step over the steps
+    after the first smoke_warmup, peak GPU memory, tokens per step (padded batch), projected full-run hours."""
     tc = copy.deepcopy(training_config)
 
     if smoke_test:
@@ -398,19 +451,30 @@ def train(cfg, model, tokenizer, train_ds, eval_ds, training_config, smoke_test=
                       f, indent=2, default=str)
 
     args = TrainingArguments(**tc)
+    timer = _StepTimer()
     trainer = Trainer(model=model, args=args, train_dataset=train_ds,
                       eval_dataset=None if smoke_test else eval_ds,
-                      data_collator=get_collator(cfg, tokenizer, model))
+                      data_collator=get_collator(cfg, tokenizer, model), callbacks=[timer] if smoke_test else None)
 
+    if smoke_test and torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()
     trainer.train(resume_from_checkpoint=do_resume)
 
     if smoke_test:
         steps_done = trainer.state.global_step
-        runtime = next(x["train_runtime"] for x in reversed(trainer.state.log_history) if "train_runtime" in x)
+        timed = timer.times[smoke_warmup:] or timer.times
         eff_batch = tc["per_device_train_batch_size"] * tc.get("gradient_accumulation_steps", 1)
         total_steps = math.ceil(len(train_ds) / eff_batch) * tc.get("num_train_epochs", 1)
-        sec = runtime / steps_done
-        print(f"~{sec:.1f}s/step -> full run ~{sec * total_steps / 3600:.1f} h ({total_steps} steps)")
+        sec = sum(timed) / len(timed)
+        trainer.smoke_stats = {
+            "steps": steps_done, "timed_steps": len(timed), "warmup_steps_skipped": min(smoke_warmup, len(timer.times)),
+            "sec_per_step": round(sec, 2), "step_times": [round(t, 2) for t in timer.times],
+            "peak_mem_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2) if torch.cuda.is_available() else None,
+            "peak_reserved_gb": round(torch.cuda.max_memory_reserved() / 1e9, 2) if torch.cuda.is_available() else None,
+            "eff_batch": eff_batch, "full_run_steps": total_steps,
+            "full_run_hours": round(sec * total_steps / 3600, 2)}
+        print(f"~{sec:.1f}s/step (steps {smoke_warmup + 1}-{steps_done}) -> full run ~{sec * total_steps / 3600:.1f} h "
+              f"({total_steps} steps); peak memory {trainer.smoke_stats['peak_mem_gb']} GB")
     else:
         final = os.path.join(tc["output_dir"], "final")
         trainer.save_model(final)

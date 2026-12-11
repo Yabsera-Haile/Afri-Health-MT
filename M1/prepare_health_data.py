@@ -490,3 +490,182 @@ def extra_test_records(units, langs, level="sent"):
 
 
 
+
+
+# ----------------------------------------------------------------------------- M2 Steps 3-4: editor chunks and prompts
+# The post-editor sees an English chunk of 3-5 consecutive sentences of one document plus the numbered NLLB draft,
+# and writes the numbered target. Step 3 (base screening) and Step 4 (training) use exactly these functions.
+EDITOR_PROMPT_VERSION = "editor-prompt-v1"
+EDITOR_TEMPLATES = {
+  "version": EDITOR_PROMPT_VERSION,
+  "chat_system": "You are a professional English-to-{L} medical translator and post-editor.",
+  "chat_user_draft": ("Below is an English text and a draft {L} translation, both numbered by sentence. "
+                      "Correct the draft so that it is an accurate, fluent {L} translation of the English. "
+                      "Keep the numbering: one line per sentence. Output only the corrected {L} text.\n\n"
+                      "English:\n{source}\n\nDraft {L}:\n{draft}"),
+  "chat_user_nodraft": ("Translate the English text below into {L}. It is numbered by sentence. "
+                        "Keep the numbering: one line per sentence. Output only the {L} translation.\n\n"
+                        "English:\n{source}"),
+  "plain_draft": "English:\n{source}\n\nDraft {L} translation:\n{draft}\n\nCorrected {L} translation:\n",
+  "plain_nodraft": "English:\n{source}\n\n{L} translation:\n",
+  "chat_options": "apply_chat_template(add_generation_prompt=True, enable_thinking=False); target + end-of-turn",
+  "plain_options": "BOS (if the tokenizer has one) + prompt; target + EOS",
+}
+NOT_FOR_SCREENING = ("test", "devtest")       # splits that must never reach Step 3/4 selection
+
+
+def _one_line(s):
+  return " ".join(unicodedata.normalize("NFC", s or "").split())
+
+
+def numbered(lines):
+  """'1. first\\n2. second' (each sentence NFC-normalised and on one line)."""
+  return "\n".join(f"{i}. {_one_line(s)}" for i, s in enumerate(lines, 1))
+
+
+def chunk_sizes(n, min_n=3, max_n=5):
+  """Split n consecutive sentences into as few chunks as possible with min_n..max_n sentences each, sizes as
+  equal as possible (larger first). n <= max_n -> one chunk (also when n < min_n: a short document)."""
+  if n <= max_n:
+    return [n]
+  k = -(-n // max_n)
+  base, extra = divmod(n, k)
+  sizes = [base + 1] * extra + [base] * (k - extra)
+  assert min(sizes) >= min_n and max(sizes) <= max_n and sum(sizes) == n
+  return sizes
+
+
+def editor_chunks(records, min_n=3, max_n=5):
+  """
+  Draft records (evaluate.draft_records; one per sentence) -> chunks of 3-5 consecutive sentences of one document,
+  in document order (position_in_doc). Deterministic. Chunk id: {dataset}-{split}-chunk-{doc}-{k}-en-{lang}
+  (+ the draft system, so ft and bare drafts of the same text get different ids).
+  """
+  groups = {}
+  for r in records:
+    key = (r["dataset"], r["split"], r["draft_system"], r["trg"], str(r["doc_id"]))
+    groups.setdefault(key, []).append(r)
+  chunks = []
+  for (ds, split, system, lang, doc) in sorted(groups):
+    rs = sorted(groups[ds, split, system, lang, doc], key=lambda r: r["position_in_doc"])
+    i = 0
+    for k, n in enumerate(chunk_sizes(len(rs), min_n, max_n)):
+      part, i = rs[i:i + n], i + n
+      chunks.append({"id": f"{ds}-{split}-chunk-{doc}-{k}-en-{lang}-{system}", "dataset": ds, "split": split,
+                     "draft_system": system, "trg": lang, "doc_id": doc, "chunk_index": k, "n_sentences": n,
+                     "fold": part[0].get("fold"), "row_ids": [r["row_id"] for r in part],
+                     "source": [r["source"] for r in part], "draft": [r["draft"] for r in part],
+                     "reference": [r["reference"] for r in part]})
+  return chunks
+
+
+def sample_probe_chunks(chunks, n_per_lang=100, seed=42):
+  """
+  n_per_lang chunks per (dataset, language), fixed seed, independent of the order of `chunks` (sorted by id first),
+  so every model is probed on the same chunks. Refuses test splits (never used for any Step 3/4 decision).
+  """
+  bad = [c["id"] for c in chunks if c["split"] in NOT_FOR_SCREENING]
+  if bad:
+    raise ValueError(f"{len(bad)} chunks from a test split (e.g. {bad[0]}): not allowed for screening/selection")
+  out = []
+  for ds, lang in sorted({(c["dataset"], c["trg"]) for c in chunks}):
+    pool = sorted((c for c in chunks if c["dataset"] == ds and c["trg"] == lang), key=lambda c: c["id"])
+    out += random.Random(f"{seed}-{ds}-{lang}").sample(pool, min(n_per_lang, len(pool)))
+  return out
+
+
+def editor_prompt(chunk, style, with_draft=True):
+  """
+  One editor example. style 'chat' (instruct models: system + user messages) or 'plain' (base models: one string).
+  with_draft=False drops the draft (the probe's source-only condition). target = numbered reference.
+  """
+  T, L = EDITOR_TEMPLATES, LANG[chunk["trg"]]
+  key = "draft" if with_draft else "nodraft"
+  fill = {"L": L, "source": numbered(chunk["source"]), "draft": numbered(chunk["draft"]) if with_draft else None}
+  if style == "chat":
+    prompt = [{"role": "system", "content": T["chat_system"].format(**fill)},
+              {"role": "user", "content": T[f"chat_user_{key}"].format(**fill)}]
+  elif style == "plain":
+    prompt = T[f"plain_{key}"].format(**fill)
+  else:
+    raise ValueError(f"style must be 'chat' or 'plain', not {style!r}")
+  return {"id": chunk["id"], "dataset": chunk["dataset"], "split": chunk["split"], "trg": chunk["trg"],
+          "style": style, "with_draft": with_draft, "n_sentences": len(chunk["source"]),
+          "prompt": prompt, "target": numbered(chunk["reference"])}
+
+
+def tokenize_editor(example, tokenizer, max_len=None):
+  """
+  Token ids of an editor example, identical for the Step 3 probe and Step 4 training:
+  input_ids = prompt + target + end, labels = -100 on the prompt (the model learns target + end).
+  chat : prompt = chat template with the generation prompt (thinking off); end = what the template puts after the
+         assistant text (e.g. '<|im_end|>\\n').  plain: prompt = BOS + text; end = EOS.
+  The target is tokenised on its own (as in finetune.tokenize); roundtrip_ok = it decodes back to exactly the target
+  text (the fertility report counts failures; the probe's characters are those of the target text).
+  n_prompt / n_target / n_end give the three spans (the probe scores only the n_target tokens).
+  """
+  tok = getattr(tokenizer, "tokenizer", tokenizer)
+  target = example["target"]
+  if example["style"] == "chat":
+    prompt_text = tok.apply_chat_template(example["prompt"], tokenize=False, add_generation_prompt=True,
+                                          enable_thinking=False)
+    full = tok.apply_chat_template(example["prompt"] + [{"role": "assistant", "content": target}],
+                                   tokenize=False, enable_thinking=False)
+    end_text = full[full.rindex(target) + len(target):]
+    prompt = tok(prompt_text, add_special_tokens=False)["input_ids"]
+    end = tok(end_text, add_special_tokens=False)["input_ids"]
+  else:
+    bos = [tok.bos_token_id] if tok.bos_token_id is not None else []
+    prompt = bos + tok(example["prompt"], add_special_tokens=False)["input_ids"]
+    end = [tok.eos_token_id]
+  tgt = tok(target, add_special_tokens=False)["input_ids"]
+  ids = prompt + tgt + end
+  if max_len and len(ids) > max_len:
+    raise ValueError(f"{example['id']}: {len(ids)} tokens > max_len={max_len}")
+  return {"input_ids": ids, "labels": [-100] * len(prompt) + tgt + end, "attention_mask": [1] * len(ids),
+          "n_prompt": len(prompt), "n_target": len(tgt), "n_end": len(end),
+          "roundtrip_ok": tok.decode(tgt) == target}
+
+
+def editor_fertility_report(tokenizers, styles, chunks):
+  """
+  Per model x dataset x language, on the same chunks:
+   ref_tok_per_word / ref_tok_per_char : the numbered reference (what the editor writes);
+   input_tok_per_word / input_tok_per_char: the editor input text (numbered English + numbered draft, no template);
+   seq_p50 / p95 / p99 / max: full training sequence (template + target + end, with draft) -> max_len;
+   roundtrip_fail: targets whose tokens do not decode back to the exact text (should be 0).
+  tokenizers: {name: tokenizer}; styles: {name: 'chat' | 'plain'}. Returns (summary DataFrame, {name: lengths}).
+  """
+  import pandas as pd
+  rows, lengths = [], {}
+  for name, tk in tokenizers.items():
+    tk = getattr(tk, "tokenizer", tk)
+    lengths[name] = []
+    cells = {}
+    for c in chunks:
+      ex = editor_prompt(c, styles[name], with_draft=True)
+      t = tokenize_editor(ex, tk)
+      inp = numbered(c["source"]) + "\n" + numbered(c["draft"])
+      n_inp = len(tk(inp, add_special_tokens=False)["input_ids"])
+      cell = cells.setdefault((c["dataset"], c["trg"]), {"ref_tok": 0, "ref_w": 0, "ref_c": 0, "inp_tok": 0,
+                                                          "inp_w": 0, "inp_c": 0, "seq": [], "bad": 0})
+      cell["bad"] += not t["roundtrip_ok"]
+      cell["ref_tok"] += t["n_target"]; cell["ref_w"] += len(ex["target"].split()); cell["ref_c"] += len(ex["target"])
+      cell["inp_tok"] += n_inp; cell["inp_w"] += len(inp.split()); cell["inp_c"] += len(inp)
+      cell["seq"].append(len(t["input_ids"]))
+      lengths[name].append(len(t["input_ids"]))
+    for (ds, lang), v in sorted(cells.items()):
+      s = np.array(v["seq"])
+      rows.append({"model": name, "dataset": ds, "lang": lang, "chunks": len(s),
+                   "ref_tok_per_word": round(v["ref_tok"] / max(v["ref_w"], 1), 2),
+                   "ref_tok_per_char": round(v["ref_tok"] / max(v["ref_c"], 1), 3),
+                   "input_tok_per_word": round(v["inp_tok"] / max(v["inp_w"], 1), 2),
+                   "input_tok_per_char": round(v["inp_tok"] / max(v["inp_c"], 1), 3),
+                   "seq_p50": int(np.percentile(s, 50)), "seq_p95": int(np.percentile(s, 95)),
+                   "seq_p99": int(np.percentile(s, 99)), "seq_max": int(s.max()), "roundtrip_fail": v["bad"]})
+  return pd.DataFrame(rows), lengths
+
+
+def editor_max_len(lengths, multiple=64):
+  """Training max_len = longest sequence over the training chunks, rounded up to a multiple of 64 (no chunk dropped)."""
+  return int(-(-max(lengths) // multiple) * multiple)
