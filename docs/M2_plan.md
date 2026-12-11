@@ -50,6 +50,12 @@ zero-shot TranslatePsy. SSA-COMET-QE is likewise report-only.
 - Change 2026-12-11 (before any run; no A100 available): Step 3 may run on an L4 (2.4 units/h). All three models are
   probed on the same GPU. The <= 30-unit Step 4 rule is then priced on the measured L4 time at 2.4 units/h, and Step 5
   uses measured L4 time (no assumed slowdown). The GPU is recorded in run_info.
+- Result (2026-12-11, L4): the rule chose `McGill-NLP/AfriqueGemma-4B` @ 9a2e30b3 (bpc with draft 0.579 vs
+  AfriqueQwen 0.589, within 0.02 -> fewer language-model parameters; Step 4 training 6.9 vs 11.0 units). Both
+  candidates flagged (draft gap 2.2% / 7.6%). Decision confirmed by the user, no override.
+- Licence: AfriqueGemma-4B is a Gemma 3 derivative (google/gemma-3-4b-pt): the Gemma Terms of Use (and its
+  prohibited-use policy) apply to the editor adapter and its outputs, in addition to the card's CC BY 4.0. State
+  this in the model card of every released editor adapter.
 
 ## Data use
 - TICO-19 test and FLORES devtest stay untouched until the final M2 evaluation (drafts for them are generated in
