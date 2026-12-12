@@ -4042,63 +4042,132 @@ def editor_dev_scores(systems, refs, comet, docs=None):
     return pd.DataFrame(rows)
 
 
-def continue_rule_check(edit, draft, refs, comet_edit, comet_draft, numbers_edit, numbers_draft, clusters,
-                        n=1000, seed=42, rule=None):
+def _cluster_draws(keys, clusters, n, seed):
+    """Index of each key's cluster and the (n, n_clusters) bootstrap counts (same draws as _doc_resamples).
+    clusters=None -> every sentence its own cluster."""
+    import numpy as np
+    lab = [clusters[k] if clusters is not None else k for k in keys]
+    ids = {c: i for i, c in enumerate(sorted(set(lab), key=str))}
+    ci = np.array([ids[c] for c in lab])
+    times = np.stack([np.bincount(r, minlength=len(ids)) for r in _doc_resamples(len(ids), n, seed)])
+    return ci, times, len(ids)
+
+
+def _per_cluster(ci, k, values):
+    import numpy as np
+    z = np.zeros((k,) + np.shape(values)[1:])
+    np.add.at(z, ci, values)
+    return z
+
+
+def paired_dev_bootstrap(a, b, refs, comet_a, comet_b, clusters=None, n=1000, seed=42):
     """
-    Stop-or-continue rule (m2_selection.json 'continue_to_step5', AFRIDOC validation): continue only if the edit
-    beats the draft on pooled corpus chrF++ AND mean SSA-COMET, and its wrong_value_% of source quantities (pooled)
-    is not higher. Point estimates decide; a paired bootstrap resampling documents (clusters: {(lang, row_id): doc},
-    all languages of a drawn document together) gives 95% intervals of edit - draft, reported only.
+    A - B on the same sentences: corpus chrF++ pooled over all sentences ('chrfpp_all'), macro over languages
+    ('chrfpp_avg'), and mean SSA-COMET ('ssa_comet'), with 95% intervals from a paired bootstrap that resamples
+    clusters (clusters={(lang, row_id): document} -> all languages of a drawn document together; None -> sentences).
+    a/b: sentence outputs; refs: {(lang, row_id): reference}; comet_a/b: {(lang, row_id): score}.
+    """
+    import numpy as np
+    import pandas as pd
+    keys = sorted((o["trg"], o["row_id"]) for o in a)
+    A, B = {(o["trg"], o["row_id"]): o["hypothesis"] for o in a}, {(o["trg"], o["row_id"]): o["hypothesis"] for o in b}
+    if sorted(B) != keys:
+        raise ValueError("A and B cover different sentences")
+    ci, times, k = _cluster_draws(keys, clusters, n, seed)
+    m = sacrebleu.metrics.CHRF(word_order=2)
+    score = lambda s: m._compute_score_from_stats(list(s)).score
+    langs = sorted({l for l, _ in keys})
+    li = np.array([langs.index(l) for l, _ in keys])
+    res = {}
+    for side, H, C in (("a", A, comet_a), ("b", B, comet_b)):
+        st = np.array(m._extract_corpus_statistics([norm(H[x]) for x in keys], [[norm(refs[x]) for x in keys]]), dtype=float)
+        per_lang = [_per_cluster(ci[li == j], k, st[li == j]) for j in range(len(langs))]
+        tot = sum(per_lang)
+        cs, cn = _per_cluster(ci, k, np.array([C[x] for x in keys], float)), _per_cluster(ci, k, np.ones(len(keys)))
+        res[side] = {"chrfpp_all": (score(tot.sum(0)), np.array([score(s) for s in times @ tot])),
+                     "chrfpp_avg": (np.mean([score(p.sum(0)) for p in per_lang]),
+                                    np.mean([[score(s) for s in times @ p] for p in per_lang], axis=0)),
+                     "ssa_comet": (cs.sum() / cn.sum(), (times @ cs) / (times @ cn))}
+    rows = []
+    for metric in ("chrfpp_all", "chrfpp_avg", "ssa_comet"):
+        (pa, ba), (pb, bb) = res["a"][metric], res["b"][metric]
+        lo, hi = np.percentile(ba - bb, [2.5, 97.5])
+        d = 4 if metric == "ssa_comet" else 2
+        rows.append({"metric": metric, "A": round(float(pa), d), "B": round(float(pb), d), "delta": round(float(pa - pb), d),
+                     "ci95_low": round(float(lo), d), "ci95_high": round(float(hi), d), "clusters": k,
+                     "resampling": "sentences" if clusters is None else "documents"})
+    return pd.DataFrame(rows)
+
+
+def _wrong_value_boot(rows, clusters, n, seed, cls="quantity"):
+    """Pooled wrong_value_% of source quantities and its bootstrap replicates (same draws as paired_dev_bootstrap)."""
+    import numpy as np
+    q = [a for a in rows if a["cls"] == cls]
+    keys = sorted({(a["lang"], a["row_id"]) for a in q} | set(clusters or {}))
+    ci, times, k = _cluster_draws(keys, clusters, n, seed)
+    pos = {x: i for i, x in enumerate(keys)}
+    bad, tot = np.zeros(len(keys)), np.zeros(len(keys))
+    for a in q:
+        i = pos[(a["lang"], a["row_id"])]
+        bad[i] += a["status"] == "wrong_value"
+        tot[i] += 1
+    b, t = _per_cluster(ci, k, bad), _per_cluster(ci, k, tot)
+    return 100 * b.sum() / max(t.sum(), 1), 100 * (times @ b) / np.maximum(times @ t, 1)
+
+
+def continue_rule_check(raw, draft, refs, comet_raw, comet_draft, numbers_raw, numbers_draft, numbers_gated,
+                        gate_decisions, clusters, n=1000, seed=42, rule=None):
+    """
+    Stop-or-continue rule (m2_selection.json 'continue_to_step5', AFRIDOC validation), all must hold:
+      1-2. raw editor chrF++ (pooled corpus) and mean SSA-COMET > the draft's;
+      3.   gated wrong_value_% of source quantities (pooled) <= the draft's;
+      4.   gate fallback rate (% of chunks where the gate outputs the draft because the edit failed: fallback or
+           flag) <= the rule's cap (20).
+    Reported, not decided: the raw editor's wrong_value_%. Point estimates decide; intervals (paired bootstrap over
+    `clusters` = {(lang, row_id): document}) are reported. gate_decisions: editor_gate decisions of these chunks.
     Returns (decision bool, table).
     """
     import numpy as np
     import pandas as pd
     rule = rule or load_m2_selection_rule()["continue_to_step5"]
-    keys = sorted((o["trg"], o["row_id"]) for o in edit)
-    E, D = {(o["trg"], o["row_id"]): o["hypothesis"] for o in edit}, {(o["trg"], o["row_id"]): o["hypothesis"] for o in draft}
-    if sorted(D) != keys:
-        raise ValueError("edit and draft cover different sentences")
-    docs = sorted({clusters[k] for k in keys}, key=str)
-    di = {d: i for i, d in enumerate(docs)}
-    ci = np.array([di[clusters[k]] for k in keys])
-    times = np.stack([np.bincount(r, minlength=len(docs)) for r in _doc_resamples(len(docs), n, seed)])
-    m = sacrebleu.metrics.CHRF(word_order=2)
-
-    def agg(per_row):                 # per-sentence values -> per-document sums
-        z = np.zeros((len(docs),) + per_row.shape[1:])
-        np.add.at(z, ci, per_row)
-        return z
-
-    refs_ = [[norm(refs[k]) for k in keys]]
-    stats, comet, wv = {}, {}, {}
-    for side, H, C, N in (("edit", E, comet_edit, numbers_edit), ("draft", D, comet_draft, numbers_draft)):
-        st = np.array(m._extract_corpus_statistics([norm(H[k]) for k in keys], refs_), dtype=float)
-        stats[side] = agg(st)
-        comet[side] = (agg(np.array([C[k] for k in keys], dtype=float)), agg(np.ones(len(keys))))
-        q = [a for a in N if a["cls"] == "quantity"]
-        qi = np.array([di[clusters[(a["lang"], a["row_id"])]] for a in q])
-        bad, tot = np.zeros(len(docs)), np.zeros(len(docs))
-        np.add.at(bad, qi, [a["status"] == "wrong_value" for a in q])
-        np.add.at(tot, qi, 1)
-        wv[side] = (bad, tot)
-    score = lambda s: m._compute_score_from_stats(list(s)).score
-    point = {"chrfpp": {s: score(stats[s].sum(0)) for s in stats},
-             "ssa_comet": {s: comet[s][0].sum() / comet[s][1].sum() for s in comet},
-             "wrong_value_%": {s: 100 * wv[s][0].sum() / max(wv[s][1].sum(), 1) for s in wv}}
-    boot = {"chrfpp": [score(a) - score(b) for a, b in zip(times @ stats["edit"], times @ stats["draft"])],
-            "ssa_comet": (times @ comet["edit"][0]) / (times @ comet["edit"][1]) - (times @ comet["draft"][0]) / (times @ comet["draft"][1]),
-            "wrong_value_%": 100 * ((times @ wv["edit"][0]) / np.maximum(times @ wv["edit"][1], 1)
-                                    - (times @ wv["draft"][0]) / np.maximum(times @ wv["draft"][1], 1))}
+    q = paired_dev_bootstrap(raw, draft, refs, comet_raw, comet_draft, clusters, n, seed).set_index("metric")
+    wv = {s: _wrong_value_boot(r, clusters, n, seed) for s, r in
+          (("raw", numbers_raw), ("gated", numbers_gated), ("draft", numbers_draft))}
+    fb = 100 * float(gate_decisions.gate.isin(["fallback", "flag"]).mean())
     rows = []
     for c in rule["criteria"]:
-        k = c["metric"]
-        e, d = point[k]["edit"], point[k]["draft"]
-        ok = e > d if c["comparison"] == "edit > draft" else e <= d
-        lo, hi = np.percentile(boot[k], [2.5, 97.5])
-        rows.append({"metric": k, "edit": round(e, 4), "draft": round(d, 4), "delta": round(e - d, 4),
-                     "ci95_low": round(float(lo), 4), "ci95_high": round(float(hi), 4), "required": c["comparison"], "passes": bool(ok)})
+        metric, comp = c["metric"], c["comparison"]
+        if metric in ("chrfpp", "ssa_comet"):
+            r = q.loc["chrfpp_all" if metric == "chrfpp" else metric]
+            v, base, delta, lo, hi = r.A, r.B, r.delta, r.ci95_low, r.ci95_high
+        elif metric == "wrong_value_%":
+            (v, bv), (base, bb) = wv[c["system"]], wv["draft"]
+            delta, (lo, hi) = v - base, np.percentile(bv - bb, [2.5, 97.5])
+        elif metric == "gate_fallback_%":
+            v, base, delta, lo, hi = fb, None, None, None, None
+        else:
+            raise ValueError(f"unknown criterion {metric}")
+        if comp == "system > draft":
+            ok = v > base
+        elif comp == "system <= draft":
+            ok = v <= base
+        elif comp.startswith("system <= "):
+            ok = v <= float(comp.split("<=")[1])
+        else:
+            raise ValueError(f"unknown comparison {comp}")
+        rows.append({"metric": metric, "system": c["system"], "value": round(float(v), 4),
+                     "draft": None if base is None else round(float(base), 4),
+                     "delta": None if delta is None else round(float(delta), 4),
+                     "ci95_low": None if lo is None else round(float(lo), 4),
+                     "ci95_high": None if hi is None else round(float(hi), 4),
+                     "required": comp, "passes": bool(ok), "decides": True})
+    (v, bv), (base, bb) = wv["raw"], wv["draft"]
+    lo, hi = np.percentile(bv - bb, [2.5, 97.5])
+    rows.append({"metric": "wrong_value_%", "system": "raw", "value": round(v, 4), "draft": round(base, 4),
+                 "delta": round(v - base, 4), "ci95_low": round(float(lo), 4), "ci95_high": round(float(hi), 4),
+                 "required": "report only", "passes": None, "decides": False})
     t = pd.DataFrame(rows)
-    return bool(t.passes.all()), t
+    return bool(t[t.decides].passes.all()), t
 
 
 # ----------------------------------------------------------------------------- COMET worker

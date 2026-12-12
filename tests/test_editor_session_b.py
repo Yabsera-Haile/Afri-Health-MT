@@ -125,10 +125,19 @@ def test_dev_scores_and_continue_rule():
     nums = lambda bad: [{"dataset": "afridoc", "lang": "sw", "row_id": i, "k": 0, "cls": "quantity",
                          "status": "wrong_value" if i in bad else "exact"} for i in range(4)]
     clusters = {k: k[1] // 2 for k in refs}                       # 2 documents
-    ok, tab = ev.continue_rule_check(edit, draft, refs, comet["edit"], comet["draft"], nums({1}), nums({1}), clusters, n=50)
-    assert ok and tab.passes.all() and tab.set_index("metric").loc["wrong_value_%", "delta"] == 0
-    ok2, tab2 = ev.continue_rule_check(edit, draft, refs, comet["edit"], comet["draft"], nums({1, 2}), nums({1}), clusters, n=50)
-    assert not ok2 and tab2.set_index("metric").passes.to_dict() == {"chrfpp": True, "ssa_comet": True, "wrong_value_%": False}
+    dec = lambda fb: pd.DataFrame({"gate": ["fallback"] * fb + ["edit"] * (10 - fb)})
+    ok, tab = ev.continue_rule_check(edit, draft, refs, comet["edit"], comet["draft"], nums({1, 2}), nums({1}),
+                                     nums({1}), dec(2), clusters, n=50)
+    t = tab.set_index(["metric", "system"])
+    assert ok and t.loc[("gate_fallback_%", "gated"), "value"] == 20.0     # 20% = the cap, passes
+    assert t.loc[("wrong_value_%", "raw"), "decides"] == False and t.loc[("wrong_value_%", "raw"), "delta"] == 25.0
+    ok2, tab2 = ev.continue_rule_check(edit, draft, refs, comet["edit"], comet["draft"], nums({1}), nums({1}),
+                                       nums({1, 2}), dec(3), clusters, n=50)
+    assert not ok2 and tab2[tab2.decides].set_index("metric").passes.to_dict() == {
+        "chrfpp": True, "ssa_comet": True, "wrong_value_%": False, "gate_fallback_%": False}
+    iv = ev.paired_dev_bootstrap(edit, draft, refs, comet["edit"], comet["draft"], clusters, n=50).set_index("metric")
+    assert iv.loc["chrfpp_all", "clusters"] == 2 and iv.loc["ssa_comet", "delta"] == 0.2
+    assert ev.paired_dev_bootstrap(edit, draft, refs, comet["edit"], comet["draft"], None, n=50).clusters.iloc[0] == 4
 
 
 def test_comet_triples_dedup_and_cache(tmp_path, monkeypatch):

@@ -110,16 +110,23 @@ zero-shot TranslatePsy. SSA-COMET-QE is likewise report-only.
   qualifies) = TranslatePsy-AfriSLM-2B @ 49e3c31d + `afrihealth-m1-mix@m1-mix-v1` merged, its own sentence prompts and
   limits; the selected adapter is released by tagging its already uploaded commit `m2-editor-gemma4b-v1` (private).
 
-## Stop or continue to Step 5 (fixed 2026-12-12, before any M2 dev output exists)
-Continue to Step 5 only if the **selected editor's raw output** (step 108; no gate, chunks that lose their numbering
-scored raw as above) beats the copy baseline, the NLLB-ft (`ft_full`) drafts it edits, on **AFRIDOC-MT validation**
-(all 4,884 pairs), on all three of:
-1. corpus chrF++ (`dev_scores()['all']`, as the selection rule): edit > draft;
-2. reference SSA-COMET (`ssa-comet-mtl`, mean segment score over all pairs): edit > draft;
-3. number safety: wrong_value_% of source quantities (number audit, pooled over all pairs and languages) of the
-   edit <= that of the draft.
+## Stop or continue to Step 5 (fixed 2026-12-12, before any M2 dev output exists; split per user 2026-12-12)
+Quality is judged on the **raw editor output** (selected checkpoint, step 108; no gate; chunks that lose their
+numbering scored raw as above), number safety on the **gated output** (the gate above, not "edit only flagged"), plus
+a cap on how often the gate falls back. Continue to Step 5 only if ALL hold on **AFRIDOC-MT validation** (all 4,884
+pairs, NLLB-ft `ft_full` drafts = the copy baseline):
+1. raw editor corpus chrF++ (`dev_scores()['all']`, as the selection rule) > draft chrF++;
+2. raw editor reference SSA-COMET (`ssa-comet-mtl`, mean segment score over all pairs) > draft SSA-COMET;
+3. gated wrong_value_% of source quantities (number audit, pooled over all pairs and languages) <= draft
+   wrong_value_% (sanity check);
+4. gate fallback rate <= 20% of chunks: chunks where the gate outputs the draft because the edit failed (decision
+   "fallback", or "flag" = the draft also fails a check). Above that, gated M2 is mostly the draft.
 
-Point estimates decide; paired document-resampled bootstrap intervals are reported alongside, never used to decide.
-Otherwise: stop after the dev report, generate on no test set, and report the negative result. The gated systems
-(gate, "edit only flagged") and TICO-19 dev are reported but do not enter this decision. Rule in
+Reported, not decision criteria: the raw editor's wrong_value_% and its number errors introduced / fixed relative to
+the draft; "edit only flagged"; TICO-19 dev.
+Point estimates decide; paired bootstrap intervals are reported alongside, never used to decide. Resampling units:
+AFRIDOC validation documents (all languages of a drawn document together); TICO-19 dev documents (stringID prefix:
+13 documents in dev, 4-243 sentences each; checked 2026-12-12), as for TICO-19 test (19 documents). TICO-19 has
+document IDs but no document-level references, so it gets no d-chrF.
+Otherwise: stop after the dev report, generate on no test set, and report the negative result. Rule in
 `M1/m2_selection.json` (`continue_to_step5`).

@@ -65,27 +65,43 @@
   "continue_to_step5": {
     "date": "2026-12-12",
     "decided_before_any_m2_output": true,
-    "system": "selected editor checkpoint, raw output (no gate); chunks whose numbering does not give lines 1..n scored raw (all text on the first sentence, others empty)",
-    "baseline": "NLLB-ft drafts (ft_full, nllb600-ft-v1) of the same sentences (the copy baseline)",
+    "revision_note": "criteria split the same day, before any dev output: quality on the raw editor, number safety on the gated output, plus a gate fallback cap",
     "dataset": "afridoc validation, all 4,884 pairs",
+    "baseline": "NLLB-ft drafts (ft_full, nllb600-ft-v1) of the same sentences (the copy baseline)",
+    "raw_system": "selected editor checkpoint, raw output (no gate); chunks whose numbering does not give lines 1..n scored raw (all text on the first sentence, others empty)",
+    "gated_system": "the reference-free gate of docs/M2_plan.md Step 4 (not the edit-only-flagged variant)",
     "criteria": [
       {
         "metric": "chrfpp",
+        "system": "raw",
         "definition": "dev_scores()['all'] (corpus chrF++ over all validation pairs)",
-        "comparison": "edit > draft"
+        "comparison": "system > draft"
       },
       {
         "metric": "ssa_comet",
+        "system": "raw",
         "definition": "mean segment SSA-COMET (McGill-NLP/ssa-comet-mtl) over all validation pairs",
-        "comparison": "edit > draft"
+        "comparison": "system > draft"
       },
       {
         "metric": "wrong_value_%",
+        "system": "gated",
         "definition": "share of source quantities with audit status wrong_value (align_numbers), pooled over all pairs and languages",
-        "comparison": "edit <= draft"
+        "comparison": "system <= draft"
+      },
+      {
+        "metric": "gate_fallback_%",
+        "system": "gated",
+        "definition": "% of AFRIDOC validation chunks where the gate outputs the draft because the edit failed (decision fallback or flag)",
+        "comparison": "system <= 20"
       }
     ],
-    "decision": "continue only if all three hold (point estimates; paired document-resampled bootstrap reported, not used); otherwise stop after the dev report and generate on no test set",
-    "not_used": "gated systems and TICO-19 dev (reported only)"
+    "reported_not_decided": [
+      "raw editor wrong_value_%",
+      "raw editor number errors introduced / fixed relative to the draft",
+      "edit-only-flagged variant",
+      "TICO-19 dev"
+    ],
+    "decision": "continue only if all four hold (point estimates; paired document-resampled bootstrap intervals reported, not used); otherwise stop after the dev report and generate on no test set"
   }
 }
