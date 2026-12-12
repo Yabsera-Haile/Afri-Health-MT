@@ -3329,12 +3329,7 @@ def editor_generate_check(model, tokenizer, examples, max_new_tokens=None):
     tok.padding_side = "left"
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
-    stop = {tok.eos_token_id}
-    for s in ("<|im_end|>", "<end_of_turn>"):
-        i = tok.convert_tokens_to_ids(s)
-        if isinstance(i, int) and i != tok.unk_token_id:
-            stop.add(i)
-    stop = sorted(x for x in stop if x is not None)
+    stop = editor_stop_ids(tok)
     prompts = []
     for ex in examples:
         t = tokenize_editor(ex, tok)
@@ -3599,6 +3594,513 @@ def weekly_update_tables(outputs_dir="outputs", out_path=None):
     return text
 
 
+# ----------------------------------------------------------------------------- M2 Step 4 session B: editor generation
+# Both engines get the SAME prompt token ids (tokenize_editor, as in training and the bpc probe), decode greedily and
+# stop at the same token ids; the generated ids are decoded here with the HF tokenizer, so text handling is identical.
+EDITOR_NUMBER_ERRORS = ("wrong_value", "calendar_error")      # number errors the gate compares (edit vs draft)
+VLLM_ENV = "/content/vllm-env"
+
+
+def editor_stop_ids(tok):
+    """EOS plus the end-of-turn tokens the tokenizer has (<|im_end|>, <end_of_turn>)."""
+    stop = {tok.eos_token_id}
+    for s in ("<|im_end|>", "<end_of_turn>"):
+        i = tok.convert_tokens_to_ids(s)
+        if isinstance(i, int) and i != tok.unk_token_id:
+            stop.add(i)
+    return sorted(x for x in stop if x is not None)
+
+
+def editor_token_limits(langs=LANGS):
+    """Token limit per target language for a 3-5-sentence chunk: the project's chunk limits (MAX_NEW['chunk'])."""
+    return {l: max_new_tokens_for("chunk", l) for l in langs}
+
+
+def editor_limit_report(examples, tokenizer, limits):
+    """Per (dataset, language): the token limit and the numbered reference's length in tokens (median / p99 / max)
+    and how many references would not fit (headroom check; numbers only)."""
+    import numpy as np
+    import pandas as pd
+    tok = getattr(tokenizer, "tokenizer", tokenizer)
+    rows = []
+    for (ds, lang), g in pd.DataFrame([{"dataset": e["dataset"], "lang": e["trg"],
+                                        "n": len(tok(e["target"], add_special_tokens=False)["input_ids"]) + 1}
+                                       for e in examples]).groupby(["dataset", "lang"]):
+        rows.append({"dataset": ds, "lang": lang, "chunks": len(g), "token_limit": limits[lang],
+                     "ref_tokens_median": int(g.n.median()), "ref_tokens_p99": int(np.percentile(g.n, 99)),
+                     "ref_tokens_max": int(g.n.max()), "refs_over_limit": int((g.n > limits[lang]).sum())})
+    return pd.DataFrame(rows)
+
+
+def editor_prompt_ids(examples, tokenizer):
+    """{example id: prompt token ids} exactly as in training / the probe (tokenize_editor's prompt span)."""
+    from prepare_health_data import tokenize_editor
+    tok = getattr(tokenizer, "tokenizer", tokenizer)
+    out = {}
+    for ex in examples:
+        t = tokenize_editor(ex, tok)
+        out[ex["id"]] = t["input_ids"][:t["n_prompt"]]
+    return out
+
+
+def _editor_row(ex, engine, ids, ended, limit, tok):
+    return {"id": ex["id"], "dataset": ex["dataset"], "trg": ex["trg"], "n_sentences": ex["n_sentences"],
+            "engine": engine, "output": _clean_generation(tok.decode(ids, skip_special_tokens=True)),
+            "n_gen_tokens": len(ids), "stopped": bool(ended), "hit_limit": (not ended) and len(ids) >= limit}
+
+
+def generate_editor_hf(model, tokenizer, examples, limits, out_path=None, batch_size=16):
+    """
+    Greedy batched generation with transformers (left padding; examples sorted longest prompt first within each
+    language, so the batches are deterministic). One row per chunk: output text (Drive only), n_gen_tokens,
+    stopped (a stop token was generated), hit_limit. Appends to out_path after every batch and resumes.
+    """
+    import torch
+    tok = getattr(tokenizer, "tokenizer", tokenizer)
+    tok.padding_side = "left"
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    stop = editor_stop_ids(tok)
+    done = {o["id"] for o in load_outputs(out_path)} if out_path else set()
+    todo = [ex for ex in examples if ex["id"] not in done]
+    P = editor_prompt_ids(todo, tok)
+    model.eval()
+    rows = []
+    for lang in sorted({ex["trg"] for ex in todo}):
+        exs = sorted([ex for ex in todo if ex["trg"] == lang], key=lambda ex: (-len(P[ex["id"]]), ex["id"]))
+        lim = limits[lang]
+        for i in range(0, len(exs), batch_size):
+            batch = exs[i:i + batch_size]
+            width = max(len(P[ex["id"]]) for ex in batch)
+            ids = torch.tensor([[tok.pad_token_id] * (width - len(P[ex["id"]])) + P[ex["id"]] for ex in batch], device=model.device)
+            mask = torch.tensor([[0] * (width - len(P[ex["id"]])) + [1] * len(P[ex["id"]]) for ex in batch], device=model.device)
+            with torch.no_grad():
+                gen = model.generate(input_ids=ids, attention_mask=mask, max_new_tokens=lim, do_sample=False,
+                                     eos_token_id=stop, pad_token_id=tok.pad_token_id)
+            out = []
+            for ex, g in zip(batch, gen[:, width:].tolist()):
+                end = next((j for j, t in enumerate(g) if t in stop), None)
+                g = g[:end + 1] if end is not None else g
+                out.append(_editor_row(ex, "transformers", g, end is not None, lim, tok))
+            rows += out
+            if out_path:
+                save_outputs(out, out_path, append=True)
+            print(f"{lang}: {min(i + batch_size, len(exs))}/{len(exs)}", end="\r")
+        print()
+    return load_outputs(out_path) if out_path else rows
+
+
+def setup_vllm_env(env_dir=VLLM_ENV, python_version="3.12", vllm_spec="vllm"):
+    """Private env for vLLM (it pins its own torch, which would clash with the training stack). Returns its version."""
+    import subprocess, sys
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "uv"], check=True)
+    if not os.path.exists(_env_python(env_dir)):
+        subprocess.run([sys.executable, "-m", "uv", "venv", env_dir, "--python", python_version], check=True)
+    subprocess.run([sys.executable, "-m", "uv", "pip", "install", "--python", _env_python(env_dir), vllm_spec,
+                    "sacrebleu", "--torch-backend=auto"], check=True)
+    v = subprocess.run([_env_python(env_dir), "-c", "import vllm; print(vllm.__version__)"],
+                       capture_output=True, text=True, check=True).stdout.strip()
+    print("vLLM env ready:", env_dir, "vllm", v)
+    return v
+
+
+def _vllm_generate_inprocess(cfg, items):
+    import time
+    import vllm
+    from vllm import LLM, SamplingParams
+    from vllm.inputs import TokensPrompt
+    t0 = time.time()
+    kw = {"model": cfg["model"], "revision": cfg.get("revision"), "tokenizer_revision": cfg.get("revision"),
+          "dtype": "bfloat16", "seed": 0, "max_model_len": cfg["max_model_len"], "generation_config": "vllm",
+          "gpu_memory_utilization": cfg.get("gpu_memory_utilization", 0.8)}
+    if cfg.get("text_only"):
+        kw["limit_mm_per_prompt"] = {"image": 0}
+    if cfg.get("lora"):
+        kw |= {"enable_lora": True, "max_lora_rank": cfg.get("max_lora_rank", 16), "max_loras": 1}
+    llm = LLM(**kw)
+    load = time.time() - t0
+    lora = None
+    if cfg.get("lora"):
+        from vllm.lora.request import LoRARequest
+        lora = LoRARequest("adapter", 1, cfg["lora"])
+    params = [SamplingParams(temperature=0.0, max_tokens=it["max_tokens"], stop_token_ids=cfg["stop_ids"],
+                             detokenize=False) for it in items]
+    t1 = time.time()
+    res = llm.generate([TokensPrompt(prompt_token_ids=it["prompt_ids"]) for it in items], params,
+                       lora_request=lora, use_tqdm=False)
+    gen = time.time() - t1
+    return {"vllm_version": vllm.__version__, "load_seconds": round(load, 1), "gen_seconds": round(gen, 1),
+            "outputs": [{"id": it["id"], "token_ids": list(r.outputs[0].token_ids),
+                         "finish_reason": r.outputs[0].finish_reason} for it, r in zip(items, res)]}
+
+
+def vllm_generate(items, model, stop_ids, max_model_len, revision=None, lora=None, text_only=False,
+                  env_dir=VLLM_ENV, gpu_memory_utilization=0.8):
+    """
+    Greedy generation with vLLM in its private env (setup_vllm_env). items: [{"id", "prompt_ids", "max_tokens"}].
+    model: Hub id (+ revision) or a local folder (e.g. a merged adapter); lora: local adapter folder or None.
+    Returns {"vllm_version", "load_seconds", "gen_seconds", "outputs": [{"id", "token_ids", "finish_reason"}]}.
+    The GPU must be free (delete transformers models first). Raises with the worker's log on failure.
+    """
+    import subprocess, tempfile
+    cfg = {"model": model, "revision": revision, "lora": lora, "text_only": text_only, "stop_ids": list(stop_ids),
+           "max_model_len": int(max_model_len), "gpu_memory_utilization": gpu_memory_utilization}
+    with tempfile.TemporaryDirectory() as tmp:
+        fin, fout = os.path.join(tmp, "in.json"), os.path.join(tmp, "out.json")
+        with open(fin, "w", encoding="utf-8") as f:
+            json.dump({"cfg": cfg, "items": items}, f)
+        env = os.environ | {"USE_TF": "0", "TRANSFORMERS_NO_TF": "1", "VLLM_LOGGING_LEVEL": "WARNING"}
+        proc = subprocess.run([_env_python(env_dir), os.path.abspath(__file__), "--vllm-worker", fin, fout],
+                              env=env, capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise RuntimeError("vLLM worker failed:\n" + (proc.stdout[-2000:] + "\n" + proc.stderr[-6000:]))
+        with open(fout, encoding="utf-8") as f:
+            return json.load(f)
+
+
+def editor_rows_from_vllm(examples, res, limits, tokenizer):
+    """vllm_generate result -> the same per-chunk rows as generate_editor_hf (decoded with the HF tokenizer)."""
+    tok = getattr(tokenizer, "tokenizer", tokenizer)
+    stop = set(editor_stop_ids(tok))
+    R = {o["id"]: o for o in res["outputs"]}
+    rows = []
+    for ex in examples:
+        o = R[ex["id"]]
+        ids = o["token_ids"]
+        ended = o["finish_reason"] == "stop" or any(t in stop for t in ids)
+        rows.append(_editor_row(ex, "vllm", ids, ended, limits[ex["trg"]], tok))
+    return rows
+
+
+# ----------------------------------------------------------------------------- M2 Step 4 session B: chunk -> sentences
+_NUM_LINE = re.compile(r"^\s*(\d+)\.\s?(.*)$")
+
+
+def split_numbered(text, n):
+    """
+    Editor output -> n sentences. Valid numbering = exactly n non-empty lines numbered 1..n in order ("k. text").
+    Otherwise (numbering lost) the chunk is scored raw: all its text on the first sentence (line-initial "k." markers
+    removed, lines joined by spaces), the other n-1 sentences empty. Returns (sentences, numbering_ok).
+    """
+    lines = [l for l in (text or "").split("\n") if l.strip()]
+    m = [_NUM_LINE.match(l) for l in lines]
+    if len(lines) == n and all(m) and [int(x.group(1)) for x in m] == list(range(1, n + 1)):
+        return [x.group(2).strip() for x in m], True
+    raw = " ".join((x.group(2) if x else l).strip() for l, x in zip(lines, m)).strip()
+    return [raw] + [""] * (n - 1), False
+
+
+def editor_sentence_outputs(chunks, gen_rows, system="edit"):
+    """Per-chunk generations -> sentence outputs (id 'sent-{row}-en-{lang}', row_id, trg, dataset, hypothesis) with
+    the chunk's flags (numbering_ok, hit_limit, stopped, degenerate_chunk) on every sentence."""
+    G = {g["id"]: g for g in gen_rows}
+    out = []
+    for c in chunks:
+        g = G[c["id"]]
+        sents, ok = split_numbered(g["output"], c["n_sentences"])
+        deg = is_degenerate(g["output"])
+        for k, (row, s) in enumerate(zip(c["row_ids"], sents)):
+            out.append({"id": f"sent-{row}-en-{c['trg']}", "dataset": c["dataset"], "row_id": row, "trg": c["trg"],
+                        "chunk_id": c["id"], "k": k, "system": system, "hypothesis": s, "numbering_ok": ok,
+                        "hit_limit": bool(g["hit_limit"]), "stopped": bool(g["stopped"]), "degenerate_chunk": deg})
+    return out
+
+
+def draft_sentence_outputs(records, system="draft"):
+    """Draft records -> sentence outputs in the same format (the copy baseline)."""
+    return [{"id": f"sent-{r['row_id']}-en-{r['trg']}", "dataset": r["dataset"], "row_id": r["row_id"], "trg": r["trg"],
+             "system": system, "hypothesis": r["draft"], "hit_limit": bool(r["hit_limit"])} for r in records]
+
+
+def number_status_rows(outputs, records):
+    """align_numbers status of every source number (all classes) of every output sentence, against the record's
+    source (the English the editor saw): [{dataset, lang, row_id, k, cls, status}] (no text)."""
+    src = {(r["dataset"], r["trg"], r["row_id"]): r["source"] for r in records}
+    rows = []
+    for o in outputs:
+        key = (o["dataset"], o["trg"], o["row_id"])
+        for a in align_numbers(src[key], o["hypothesis"], o["trg"], bool(o.get("hit_limit")))[0]:
+            rows.append({"dataset": key[0], "lang": key[1], "row_id": key[2], "k": a["k"], "cls": a["cls"], "status": a["status"]})
+    return rows
+
+
+def number_changes(draft_rows, edit_rows, errors=EDITOR_NUMBER_ERRORS):
+    """Number errors introduced / fixed by the edit relative to its draft, per (dataset, language) + 'all', for all
+    classes and for quantities: introduced = a source number the edit gets wrong (status in errors) and the draft
+    did not; fixed = the reverse. Also the error rates of both (% of source numbers)."""
+    import pandas as pd
+    key = ["dataset", "lang", "row_id", "k"]
+    d = pd.DataFrame(draft_rows).set_index(key)
+    e = pd.DataFrame(edit_rows).set_index(key)
+    if set(d.index) != set(e.index):
+        raise ValueError("draft and edit audits cover different source numbers")
+    j = d.join(e[["status"]], rsuffix="_edit").reset_index().rename(columns={"status": "status_draft"})
+    j["err_d"], j["err_e"] = j.status_draft.isin(errors), j.status_edit.isin(errors)
+    rows = []
+    for ds, x0 in j.groupby("dataset"):
+        for cls_name, g0 in (("all", x0), ("quantity", x0[x0.cls == "quantity"])):
+            for lang in sorted(set(g0.lang)) + ["all"]:
+                g = g0 if lang == "all" else g0[g0.lang == lang]
+                n = max(len(g), 1)
+                rows.append({"dataset": ds, "lang": lang, "cls": cls_name, "numbers": len(g),
+                             "draft_error_%": round(100 * g.err_d.sum() / n, 2), "edit_error_%": round(100 * g.err_e.sum() / n, 2),
+                             "draft_wrong_value_%": round(100 * (g.status_draft == "wrong_value").sum() / n, 2),
+                             "edit_wrong_value_%": round(100 * (g.status_edit == "wrong_value").sum() / n, 2),
+                             "calendar_error_draft": int((g.status_draft == "calendar_error").sum()),
+                             "calendar_error_edit": int((g.status_edit == "calendar_error").sum()),
+                             "introduced": int((g.err_e & ~g.err_d).sum()), "fixed": int((g.err_d & ~g.err_e).sum())})
+    return pd.DataFrame(rows)
+
+
+# ----------------------------------------------------------------------------- M2 Step 4 session B: behaviour, gate
+def editor_behaviour(chunks, gen_rows, edit_sent, draft_sent):
+    """
+    Editing behaviour per (dataset, language) + 'all': chunks, identical_to_draft_% (numbering kept and every
+    sentence identical to the draft after norm()), changed_%, chunk chrF++ of the edit against the draft (mean;
+    100 = copy), sentence-level unchanged_%, numbering_mismatch_%, stopped_% (a stop token before the limit),
+    hit_limit_%, degenerate_%.
+    """
+    import pandas as pd
+    m = sacrebleu.metrics.CHRF(word_order=2)
+    G = {g["id"]: g for g in gen_rows}
+    E = {(o["dataset"], o["trg"], o["row_id"]): norm(o["hypothesis"]) for o in edit_sent}
+    D = {(o["dataset"], o["trg"], o["row_id"]): norm(o["hypothesis"]) for o in draft_sent}
+    per = []
+    for c in chunks:
+        g = G[c["id"]]
+        keys = [(c["dataset"], c["trg"], r) for r in c["row_ids"]]
+        same = [E[k] == D[k] for k in keys]
+        ok = split_numbered(g["output"], c["n_sentences"])[1]
+        e, d = " ".join(E[k] for k in keys), " ".join(D[k] for k in keys)
+        per.append({"dataset": c["dataset"], "lang": c["trg"], "identical": ok and all(same),
+                    "chrf_vs_draft": 100.0 if e == d else m.sentence_score(e, [d]).score, "sent_same": sum(same),
+                    "sents": len(keys), "numbering_ok": ok, "stopped": bool(g["stopped"]), "hit_limit": bool(g["hit_limit"]),
+                    "degenerate": is_degenerate(g["output"])})
+    df = pd.DataFrame(per)
+    rows = []
+    for ds, x0 in list(df.groupby("dataset")) + [("all", df)]:
+        for lang in sorted(set(x0.lang)) + ["all"]:
+            x = x0 if lang == "all" else x0[x0.lang == lang]
+            pc = lambda s: round(100 * s.mean(), 2)
+            rows.append({"dataset": ds, "lang": lang, "chunks": len(x), "identical_to_draft_%": pc(x.identical),
+                         "changed_%": round(100 - 100 * x.identical.mean(), 2),
+                         "chrfpp_vs_draft_mean": round(x.chrf_vs_draft.mean(), 2),
+                         "sentences_unchanged_%": round(100 * x.sent_same.sum() / x.sents.sum(), 2),
+                         "numbering_mismatch_%": pc(~x.numbering_ok), "stopped_%": pc(x.stopped),
+                         "hit_limit_%": pc(x.hit_limit), "degenerate_%": pc(x.degenerate)})
+    return pd.DataFrame(rows)
+
+
+def editor_gate(chunks, gen_rows, edit_sent, draft_sent, records, edit_numbers, draft_numbers,
+                errors=EDITOR_NUMBER_ERRORS):
+    """
+    Reference-free gate per chunk (frozen on dev; docs/M2_plan.md, Step 4):
+      edit fails  = numbering lost, degenerate, hit the token limit, or a source number the edit gets wrong
+                    (status in errors: wrong_value / calendar_error) that the draft does not get wrong;
+      draft fails = any of its sentences fails a rule check (checks_failed: DRAFT_CHECKS), hit the limit or is degenerate.
+    'gate'             : edit if it passes; else the draft ('fallback'), flagged for review if the draft fails too ('flag').
+    'edit_only_flagged': the draft, except chunks whose draft fails: there the edit if it passes ('edit'), else the
+                         draft flagged ('flag').
+    Returns (decisions DataFrame per chunk, {"gate": sentence outputs, "edit_only_flagged": sentence outputs}).
+    """
+    import pandas as pd
+    G = {g["id"]: g for g in gen_rows}
+    R = {(r["dataset"], r["trg"], r["row_id"]): r for r in records}
+    E = {(o["dataset"], o["trg"], o["row_id"]): o for o in edit_sent}
+    D = {(o["dataset"], o["trg"], o["row_id"]): o for o in draft_sent}
+    status = {}                       # (dataset, lang, row_id) -> {k: (draft status, edit status)}
+    for side, rows in ((0, draft_numbers), (1, edit_numbers)):
+        for a in rows:
+            pair = status.setdefault((a["dataset"], a["lang"], a["row_id"]), {}).setdefault(a["k"], [None, None])
+            pair[side] = a["status"]
+    new_error = lambda k: any(e in errors and d not in errors for d, e in status.get(k, {}).values())
+    dec, out = [], {"gate": [], "edit_only_flagged": []}
+    for c in chunks:
+        g = G[c["id"]]
+        keys = [(c["dataset"], c["trg"], r) for r in c["row_ids"]]
+        ok = split_numbered(g["output"], c["n_sentences"])[1]
+        ef = ([] if ok else ["numbering"]) + (["degenerate"] if is_degenerate(g["output"]) else []) + \
+             (["hit_limit"] if g["hit_limit"] else [])
+        if ok and any(new_error(k) for k in keys):
+            ef.append("number_error")
+        df_ = sorted({x for k in keys for x in (R[k]["checks_failed"] + (["hit_limit"] if R[k]["hit_limit"] else [])
+                                                 + (["degenerate"] if R[k]["degenerate"] else []))})
+        gate = "edit" if not ef else ("flag" if df_ else "fallback")
+        eof = ("edit" if not ef else "flag") if df_ else "draft"
+        dec.append({"chunk_id": c["id"], "dataset": c["dataset"], "lang": c["trg"], "edit_failed": ",".join(ef),
+                    "draft_failed": ",".join(df_), "gate": gate, "edit_only_flagged": eof})
+        for name, d in (("gate", gate), ("edit_only_flagged", eof)):
+            for k in keys:
+                src = E[k] if d == "edit" else D[k]
+                out[name].append(dict(src, system=name, decision=d))
+    return pd.DataFrame(dec), out
+
+
+def gate_rates(decisions):
+    """Per (dataset, language) + 'all': % of chunks per decision for the gate and the edit-only-flagged variant,
+    and how often each edit check fired (% of chunks)."""
+    import pandas as pd
+    rows = []
+    for ds, x0 in list(decisions.groupby("dataset")) + [("all", decisions)]:
+        for lang in sorted(set(x0.lang)) + ["all"]:
+            x = x0 if lang == "all" else x0[x0.lang == lang]
+            pc = lambda b: round(100 * b.mean(), 2)
+            fired = x.edit_failed.str.split(",")
+            rows.append({"dataset": ds, "lang": lang, "chunks": len(x),
+                         "gate_edit_%": pc(x.gate == "edit"), "gate_fallback_%": pc(x.gate == "fallback"),
+                         "gate_flag_%": pc(x.gate == "flag"),
+                         "eof_edit_%": pc(x.edit_only_flagged == "edit"), "eof_draft_%": pc(x.edit_only_flagged == "draft"),
+                         "eof_flag_%": pc(x.edit_only_flagged == "flag"), "draft_fails_%": pc(x.draft_failed != "")}
+                        | {f"edit_{c}_%": pc(fired.apply(lambda f: c in f)) for c in ("numbering", "degenerate", "hit_limit", "number_error")})
+    return pd.DataFrame(rows)
+
+
+# ----------------------------------------------------------------------------- M2 Step 4 session B: engine choice
+def engine_match(a_rows, b_rows, chunks):
+    """Agreement of two engines' outputs (e.g. vLLM vs transformers greedy) on the same chunks, per sentence after
+    split_numbered: identical_% (after norm()) and mean sentence chrF++ of a against b (two empty sentences = 100)."""
+    m = sacrebleu.metrics.CHRF(word_order=2)
+    A, B = {g["id"]: g for g in a_rows}, {g["id"]: g for g in b_rows}
+    same, chrf, n, chunk_same = 0, [], 0, 0
+    for c in chunks:
+        sa = [norm(s) for s in split_numbered(A[c["id"]]["output"], c["n_sentences"])[0]]
+        sb = [norm(s) for s in split_numbered(B[c["id"]]["output"], c["n_sentences"])[0]]
+        chunk_same += sa == sb
+        for x, y in zip(sa, sb):
+            n += 1
+            same += x == y
+            chrf.append(100.0 if x == y else m.sentence_score(x, [y]).score)
+    return {"chunks": len(chunks), "sentences": n, "chunks_identical_%": round(100 * chunk_same / max(len(chunks), 1), 2),
+            "identical_%": round(100 * same / max(n, 1), 2), "mean_chrfpp": round(sum(chrf) / max(n, 1), 2)}
+
+
+def choose_engine(hf_gen_seconds, vllm_gen_seconds, match, min_speedup=2.0, min_identical=70.0, min_chrfpp=95.0):
+    """Rule m2-selection-v3: vLLM if >= min_speedup x faster (generation time on the same chunks) AND the spot check
+    has >= min_identical % identical sentences AND mean chrF++ >= min_chrfpp; else transformers."""
+    speedup = hf_gen_seconds / max(vllm_gen_seconds, 1e-9)
+    checks = {"speedup": round(speedup, 2), "speedup_ok": speedup >= min_speedup,
+              "identical_ok": match["identical_%"] >= min_identical, "chrfpp_ok": match["mean_chrfpp"] >= min_chrfpp}
+    return ("vllm" if checks["speedup_ok"] and checks["identical_ok"] and checks["chrfpp_ok"] else "transformers"), checks
+
+
+# ----------------------------------------------------------------------------- M2 Step 4 session B: scoring
+def comet_triples(triples, cache_path=None, model=SSA_COMET_REF, **kw):
+    """Reference SSA-COMET for (source, hypothesis, reference) triples: duplicates are scored once (copies of the
+    draft cost nothing) and every score is cached by the norm()ed triple, so later calls only score new segments.
+    One COMET call for everything missing (model loading dominates). Returns scores in input order."""
+    key = lambda t: hashlib.sha1(json.dumps([model] + [norm(x) for x in t], ensure_ascii=False).encode()).hexdigest()
+    cache = {}
+    if cache_path and os.path.exists(cache_path):
+        with open(cache_path, encoding="utf-8") as f:
+            cache = json.load(f)
+    todo = {}
+    for t in triples:
+        k = key(t)
+        if k not in cache and k not in todo:
+            todo[k] = t
+    if todo:
+        ks = list(todo)
+        res = comet_scores([todo[k][0] for k in ks], [todo[k][1] for k in ks], [todo[k][2] for k in ks], model_name=model, **kw)
+        cache.update({k: float(s) for k, s in zip(ks, res["segments"])})
+        if cache_path:
+            with open(cache_path, "w", encoding="utf-8") as f:
+                json.dump(cache, f)
+    print(f"[comet] {len(triples)} segments, {len(todo)} newly scored")
+    return [cache[key(t)] for t in triples]
+
+
+def editor_dev_scores(systems, refs, comet, docs=None):
+    """
+    Dev table per system x language (+ 'all' = pooled over all sentences, + 'avg' = macro over languages):
+    chrfpp (corpus chrF++, norm() both sides, as dev_scores / tico_dev_scores), ssa_comet (mean segment score),
+    d_chrf when docs are given (AFRIDOC: realigned documents, SacreBLEU chrF as AFRIDOC-MT; rows missing from the
+    outputs are left out of the document, the same for every system; macro over languages in 'avg').
+    systems: {name: sentence outputs}; refs: {(lang, row_id): reference}; comet: {name: {(lang, row_id): score}};
+    docs: {"doc_of": map_rows_to_docs list, "refs": {lang: [document references]}} or None.
+    """
+    import pandas as pd
+    m = sacrebleu.metrics.CHRF(word_order=2)
+    rows = []
+    for name, outs in systems.items():
+        langs = sorted({o["trg"] for o in outs})
+        for lang in langs + ["all"]:
+            o = [x for x in outs if lang == "all" or x["trg"] == lang]
+            r = {"system": name, "lang": lang, "n": len(o),
+                 "chrfpp": round(m.corpus_score([norm(x["hypothesis"]) for x in o],
+                                                [[norm(refs[(x["trg"], x["row_id"])]) for x in o]]).score, 2),
+                 "ssa_comet": round(sum(comet[name][(x["trg"], x["row_id"])] for x in o) / len(o), 4)}
+            if docs is not None and lang != "all":
+                r["d_chrf"] = doc_scores({x["row_id"]: x["hypothesis"] for x in o}, docs["doc_of"], docs["refs"][lang],
+                                         n_bootstrap=0)["d_chrf"]
+            rows.append(r)
+        per = [r for r in rows if r["system"] == name and r["lang"] in langs]
+        avg = {"system": name, "lang": "avg", "n": sum(r["n"] for r in per)}
+        for c in ("chrfpp", "ssa_comet", "d_chrf"):
+            if all(c in r for r in per):
+                avg[c] = round(sum(r[c] for r in per) / len(per), 4 if c == "ssa_comet" else 2)
+        rows.append(avg)
+    return pd.DataFrame(rows)
+
+
+def continue_rule_check(edit, draft, refs, comet_edit, comet_draft, numbers_edit, numbers_draft, clusters,
+                        n=1000, seed=42, rule=None):
+    """
+    Stop-or-continue rule (m2_selection.json 'continue_to_step5', AFRIDOC validation): continue only if the edit
+    beats the draft on pooled corpus chrF++ AND mean SSA-COMET, and its wrong_value_% of source quantities (pooled)
+    is not higher. Point estimates decide; a paired bootstrap resampling documents (clusters: {(lang, row_id): doc},
+    all languages of a drawn document together) gives 95% intervals of edit - draft, reported only.
+    Returns (decision bool, table).
+    """
+    import numpy as np
+    import pandas as pd
+    rule = rule or load_m2_selection_rule()["continue_to_step5"]
+    keys = sorted((o["trg"], o["row_id"]) for o in edit)
+    E, D = {(o["trg"], o["row_id"]): o["hypothesis"] for o in edit}, {(o["trg"], o["row_id"]): o["hypothesis"] for o in draft}
+    if sorted(D) != keys:
+        raise ValueError("edit and draft cover different sentences")
+    docs = sorted({clusters[k] for k in keys}, key=str)
+    di = {d: i for i, d in enumerate(docs)}
+    ci = np.array([di[clusters[k]] for k in keys])
+    times = np.stack([np.bincount(r, minlength=len(docs)) for r in _doc_resamples(len(docs), n, seed)])
+    m = sacrebleu.metrics.CHRF(word_order=2)
+
+    def agg(per_row):                 # per-sentence values -> per-document sums
+        z = np.zeros((len(docs),) + per_row.shape[1:])
+        np.add.at(z, ci, per_row)
+        return z
+
+    refs_ = [[norm(refs[k]) for k in keys]]
+    stats, comet, wv = {}, {}, {}
+    for side, H, C, N in (("edit", E, comet_edit, numbers_edit), ("draft", D, comet_draft, numbers_draft)):
+        st = np.array(m._extract_corpus_statistics([norm(H[k]) for k in keys], refs_), dtype=float)
+        stats[side] = agg(st)
+        comet[side] = (agg(np.array([C[k] for k in keys], dtype=float)), agg(np.ones(len(keys))))
+        q = [a for a in N if a["cls"] == "quantity"]
+        qi = np.array([di[clusters[(a["lang"], a["row_id"])]] for a in q])
+        bad, tot = np.zeros(len(docs)), np.zeros(len(docs))
+        np.add.at(bad, qi, [a["status"] == "wrong_value" for a in q])
+        np.add.at(tot, qi, 1)
+        wv[side] = (bad, tot)
+    score = lambda s: m._compute_score_from_stats(list(s)).score
+    point = {"chrfpp": {s: score(stats[s].sum(0)) for s in stats},
+             "ssa_comet": {s: comet[s][0].sum() / comet[s][1].sum() for s in comet},
+             "wrong_value_%": {s: 100 * wv[s][0].sum() / max(wv[s][1].sum(), 1) for s in wv}}
+    boot = {"chrfpp": [score(a) - score(b) for a, b in zip(times @ stats["edit"], times @ stats["draft"])],
+            "ssa_comet": (times @ comet["edit"][0]) / (times @ comet["edit"][1]) - (times @ comet["draft"][0]) / (times @ comet["draft"][1]),
+            "wrong_value_%": 100 * ((times @ wv["edit"][0]) / np.maximum(times @ wv["edit"][1], 1)
+                                    - (times @ wv["draft"][0]) / np.maximum(times @ wv["draft"][1], 1))}
+    rows = []
+    for c in rule["criteria"]:
+        k = c["metric"]
+        e, d = point[k]["edit"], point[k]["draft"]
+        ok = e > d if c["comparison"] == "edit > draft" else e <= d
+        lo, hi = np.percentile(boot[k], [2.5, 97.5])
+        rows.append({"metric": k, "edit": round(e, 4), "draft": round(d, 4), "delta": round(e - d, 4),
+                     "ci95_low": round(float(lo), 4), "ci95_high": round(float(hi), 4), "required": c["comparison"], "passes": bool(ok)})
+    t = pd.DataFrame(rows)
+    return bool(t.passes.all()), t
+
+
 # ----------------------------------------------------------------------------- COMET worker
 if __name__ == "__main__":
     import sys
@@ -3614,5 +4116,12 @@ if __name__ == "__main__":
         with open(fin, encoding="utf-8") as f:
             data = json.load(f)
         result = _metricx_predict_inprocess(data, model_name, tok_name, repo_dir, int(bs), int(max_len), bool(int(qe)))
+        with open(fout, "w", encoding="utf-8") as f:
+            json.dump(result, f)
+    elif len(sys.argv) > 1 and sys.argv[1] == "--vllm-worker":
+        _, _, fin, fout = sys.argv
+        with open(fin, encoding="utf-8") as f:
+            data = json.load(f)
+        result = _vllm_generate_inprocess(data["cfg"], data["items"])
         with open(fout, "w", encoding="utf-8") as f:
             json.dump(result, f)

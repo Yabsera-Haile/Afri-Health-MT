@@ -101,6 +101,15 @@ zero-shot TranslatePsy. SSA-COMET-QE is likewise report-only.
   token limit) and the token limit per language; the numbering-mismatch rate; number errors (wrong_value /
   calendar_error) introduced and fixed relative to the draft; the gate's fallback and flag rates.
 
+- Session B implementation details (fixed 2026-12-12, before any dev output): token limit per chunk = the project's
+  chunk limits (`MAX_NEW['chunk']`: am 2048, others 1536; reference headroom reported); both engines get the same
+  prompt token ids and stop tokens, generated ids are decoded with the HF tokenizer; transformers = merged adapter,
+  batch 16, warm-up excluded from timing; the speed criterion compares generation time on the same 50 chunks (vLLM
+  model load and graph capture reported separately); the gate's number check covers all number classes (source
+  numbers whose status is wrong_value or calendar_error in the edit but not in the draft); M1 dev (if vLLM
+  qualifies) = TranslatePsy-AfriSLM-2B @ 49e3c31d + `afrihealth-m1-mix@m1-mix-v1` merged, its own sentence prompts and
+  limits; the selected adapter is released by tagging its already uploaded commit `m2-editor-gemma4b-v1` (private).
+
 ## Stop or continue to Step 5 (fixed 2026-12-12, before any M2 dev output exists)
 Continue to Step 5 only if the **selected editor's raw output** (step 108; no gate, chunks that lose their numbering
 scored raw as above) beats the copy baseline, the NLLB-ft (`ft_full`) drafts it edits, on **AFRIDOC-MT validation**

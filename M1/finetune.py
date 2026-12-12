@@ -122,6 +122,55 @@ def push_adapter_to_hub(folder, repo_name, tag=None, private=True, commit_messag
     return repo
 
 
+def merge_adapter_to_folder(cfg, out_dir):
+    """
+    Base model + LoRA adapter (cfg as load_model_and_processor: model_id, revision, task, adapter_path,
+    adapter_revision) merged in bf16 and saved with its processor/tokenizer to out_dir, for engines that cannot apply
+    the adapter themselves (vLLM fallback). Skips the work if out_dir already holds a saved model. Returns out_dir.
+    """
+    if os.path.exists(os.path.join(out_dir, "config.json")):
+        print("merged model already saved:", out_dir)
+        return out_dir
+    processor, _, model = load_model_and_processor(cfg | {"mode": "eval", "dtype": "bfloat16", "merge_adapter": True})
+    assert not isinstance(model, PeftModel), "adapter was not merged"
+    model.save_pretrained(out_dir, safe_serialization=True)
+    processor.save_pretrained(out_dir)
+    del model
+    torch.cuda.empty_cache()
+    print("merged model saved:", out_dir)
+    return out_dir
+
+
+def _adapter_files(api, repo, revision):
+    """{file name: content hash (LFS sha256 or git blob id)} of a Hub repo revision, README excluded."""
+    info = api.model_info(repo, revision=revision, files_metadata=True)
+    return {s.rfilename: (s.lfs.sha256 if s.lfs else s.blob_id) for s in info.siblings if s.rfilename != "README.md"}
+
+
+def release_adapter(repo, candidate_revision, tag, card=None, message=None):
+    """
+    Mark an already uploaded adapter commit as the release `tag` without re-uploading the weights. With `card`: if the
+    repo's main branch holds exactly the candidate's files, a new README.md is committed to main and that commit is
+    tagged (checked: identical adapter files); otherwise the candidate commit itself is tagged (old README kept).
+    Returns (tagged commit sha, whether the card was updated).
+    """
+    from huggingface_hub import HfApi
+    api = HfApi()
+    want = _adapter_files(api, repo, candidate_revision)
+    target, updated = candidate_revision, False
+    if card is not None and _adapter_files(api, repo, "main") == want:
+        target = api.upload_file(path_or_fileobj=card.encode("utf-8"), path_in_repo="README.md", repo_id=repo,
+                                 commit_message=message or f"Model card for {tag}").oid
+        updated = True
+    elif card is not None:
+        print("main differs from the candidate: tagging the candidate commit, README not updated")
+    assert _adapter_files(api, repo, target) == want, "tagged commit must hold the candidate's adapter files"
+    api.create_tag(repo, tag=tag, revision=target, tag_message=message, exist_ok=False)
+    sha = api.model_info(repo, revision=tag).sha
+    print(f"{repo}: tag {tag} -> {sha} (private={api.model_info(repo).private}, card updated={updated})")
+    return sha, updated
+
+
 def push_dataset_to_hub(folder, repo_name, tag=None, private=True, commit_message=None):
     """
     Upload a folder of data files as a (private) Hugging Face DATASET repo and tag it. Returns
