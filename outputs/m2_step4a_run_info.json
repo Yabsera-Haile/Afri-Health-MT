@@ -1,0 +1,167 @@
+{
+ "step": "M2 step 4 session A: editor training",
+ "env": {
+  "python": "3.13.18",
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "cudnn": 92900,
+  "gpu": "NVIDIA L4",
+  "gpu_count": 1,
+  "transformers": "5.23.0",
+  "accelerate": "1.16.0",
+  "peft": "0.21.3",
+  "datasets": "5.0.1",
+  "sacrebleu": "2.6.0",
+  "huggingface_hub": "1.33.0"
+ },
+ "model": {
+  "name": "afriquegemma_4b",
+  "model_id": "McGill-NLP/AfriqueGemma-4B",
+  "revision": "9a2e30b35412bb1d7ae70423753286b45d5442dc",
+  "task": "causal_lm",
+  "style": "plain",
+  "licence": "CC BY 4.0 on the card; Gemma 3 derivative (google/gemma-3-4b-pt): Gemma Terms of Use apply"
+ },
+ "selection_rule": "m2-selection-v3",
+ "prompt_version": "editor-prompt-v1",
+ "templates": {
+  "version": "editor-prompt-v1",
+  "chat_system": "You are a professional English-to-{L} medical translator and post-editor.",
+  "chat_user_draft": "Below is an English text and a draft {L} translation, both numbered by sentence. Correct the draft so that it is an accurate, fluent {L} translation of the English. Keep the numbering: one line per sentence. Output only the corrected {L} text.\n\nEnglish:\n{source}\n\nDraft {L}:\n{draft}",
+  "chat_user_nodraft": "Translate the English text below into {L}. It is numbered by sentence. Keep the numbering: one line per sentence. Output only the {L} translation.\n\nEnglish:\n{source}",
+  "plain_draft": "English:\n{source}\n\nDraft {L} translation:\n{draft}\n\nCorrected {L} translation:\n",
+  "plain_nodraft": "English:\n{source}\n\n{L} translation:\n",
+  "chat_options": "apply_chat_template(add_generation_prompt=True, enable_thinking=False); target + end-of-turn",
+  "plain_options": "BOS (if the tokenizer has one) + prompt; target + EOS"
+ },
+ "max_len": 2752,
+ "n_train_chunks": 6875,
+ "final_step": 108,
+ "lora": {
+  "r": 16,
+  "lora_alpha": 32,
+  "lora_dropout": 0.05,
+  "target_modules": "language_model_linear",
+  "task_type": "CAUSAL_LM"
+ },
+ "training_config": {
+  "output_dir": "/content/drive/MyDrive/healthmt/m2_step4/editor_gemma4b",
+  "num_train_epochs": 1,
+  "learning_rate": 0.0001,
+  "lr_scheduler_type": "cosine",
+  "warmup_steps": 0.03,
+  "weight_decay": 0.0,
+  "max_grad_norm": 1.0,
+  "label_smoothing_factor": 0.0,
+  "per_device_train_batch_size": 4,
+  "gradient_accumulation_steps": 16,
+  "bf16": true,
+  "gradient_checkpointing": true,
+  "gradient_checkpointing_kwargs": {
+   "use_reentrant": false
+  },
+  "save_strategy": "steps",
+  "save_steps": 20,
+  "save_total_limit": null,
+  "eval_strategy": "no",
+  "logging_steps": 1,
+  "report_to": "none",
+  "seed": 42,
+  "dataloader_num_workers": 2,
+  "optim": "adamw_torch"
+ },
+ "train_data": [
+  {
+   "lang": "am",
+   "rows": 7041,
+   "shared_rows": 259,
+   "chunks": 1506,
+   "chunks_removed": 131,
+   "rows_removed": 621,
+   "chunks_kept": 1375,
+   "rows_kept": 6420,
+   "draft_identical_%": 0.0,
+   "draft_chrfpp_ge_90_%": 0.0,
+   "draft_chrfpp_median": 49.08
+  },
+  {
+   "lang": "ha",
+   "rows": 7040,
+   "shared_rows": 259,
+   "chunks": 1506,
+   "chunks_removed": 131,
+   "rows_removed": 621,
+   "chunks_kept": 1375,
+   "rows_kept": 6419,
+   "draft_identical_%": 0.0,
+   "draft_chrfpp_ge_90_%": 0.0,
+   "draft_chrfpp_median": 51.95
+  },
+  {
+   "lang": "sw",
+   "rows": 7037,
+   "shared_rows": 259,
+   "chunks": 1506,
+   "chunks_removed": 131,
+   "rows_removed": 621,
+   "chunks_kept": 1375,
+   "rows_kept": 6416,
+   "draft_identical_%": 0.0,
+   "draft_chrfpp_ge_90_%": 0.0,
+   "draft_chrfpp_median": 73.67
+  },
+  {
+   "lang": "yo",
+   "rows": 7040,
+   "shared_rows": 259,
+   "chunks": 1506,
+   "chunks_removed": 131,
+   "rows_removed": 621,
+   "chunks_kept": 1375,
+   "rows_kept": 6419,
+   "draft_identical_%": 0.0,
+   "draft_chrfpp_ge_90_%": 0.0,
+   "draft_chrfpp_median": 48.07
+  },
+  {
+   "lang": "zu",
+   "rows": 7041,
+   "shared_rows": 259,
+   "chunks": 1506,
+   "chunks_removed": 131,
+   "rows_removed": 621,
+   "chunks_kept": 1375,
+   "rows_kept": 6420,
+   "draft_identical_%": 0.0,
+   "draft_chrfpp_ge_90_%": 0.07,
+   "draft_chrfpp_median": 66.72
+  },
+  {
+   "lang": "all",
+   "rows": 35199,
+   "shared_rows": 1295,
+   "chunks": 7530,
+   "chunks_removed": 655,
+   "rows_removed": 3105,
+   "chunks_kept": 6875,
+   "rows_kept": 32094,
+   "draft_identical_%": 0.0,
+   "draft_chrfpp_ge_90_%": 0.01,
+   "draft_chrfpp_median": 56.06
+  }
+ ],
+ "shortlist": [
+  "step108"
+ ],
+ "drafts": {
+  "repo": "yab333/afrihealth-m2-drafts",
+  "revision": "62a5049bb170c9e928bc263a18dde9c4716a0b3e"
+ },
+ "gpu_used": {
+  "gpu": "L4",
+  "hours_since_cell1": 2.78,
+  "units_per_hour": 2.4,
+  "units": 6.7,
+  "note": "this session only, from the first line of cell 1 (compare Colab's resources panel)"
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "rule": "m2-selection-v3",
+ "final_step": 108,
+ "shortlist": [
+  "step108"
+ ],
+ "checkpoint_dirs": {
+  "step40": "/content/drive/MyDrive/healthmt/m2_step4/editor_gemma4b/checkpoint-40",
+  "step80": "/content/drive/MyDrive/healthmt/m2_step4/editor_gemma4b/checkpoint-80",
+  "step108": "/content/drive/MyDrive/healthmt/m2_step4/editor_gemma4b/final"
+ }
+}

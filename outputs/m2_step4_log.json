@@ -1,0 +1,298 @@
+{
+  "model": {
+    "model": {
+      "name": "afriquegemma_4b",
+      "model_id": "McGill-NLP/AfriqueGemma-4B",
+      "revision": "9a2e30b35412bb1d7ae70423753286b45d5442dc",
+      "task": "causal_lm",
+      "style": "plain",
+      "licence": "CC BY 4.0 on the card; Gemma 3 derivative (google/gemma-3-4b-pt): Gemma Terms of Use apply"
+    },
+    "selection_rule": "m2-selection-v3",
+    "env": {
+      "python": "3.13.18",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92900,
+      "gpu": "NVIDIA L4",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "5.0.1",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-11T22:20:33+00:00"
+  },
+  "train_data": {
+    "report": [
+      {
+        "lang": "am",
+        "rows": 7041,
+        "shared_rows": 259,
+        "chunks": 1506,
+        "chunks_removed": 131,
+        "rows_removed": 621,
+        "chunks_kept": 1375,
+        "rows_kept": 6420,
+        "draft_identical_%": 0.0,
+        "draft_chrfpp_ge_90_%": 0.0,
+        "draft_chrfpp_median": 49.08
+      },
+      {
+        "lang": "ha",
+        "rows": 7040,
+        "shared_rows": 259,
+        "chunks": 1506,
+        "chunks_removed": 131,
+        "rows_removed": 621,
+        "chunks_kept": 1375,
+        "rows_kept": 6419,
+        "draft_identical_%": 0.0,
+        "draft_chrfpp_ge_90_%": 0.0,
+        "draft_chrfpp_median": 51.95
+      },
+      {
+        "lang": "sw",
+        "rows": 7037,
+        "shared_rows": 259,
+        "chunks": 1506,
+        "chunks_removed": 131,
+        "rows_removed": 621,
+        "chunks_kept": 1375,
+        "rows_kept": 6416,
+        "draft_identical_%": 0.0,
+        "draft_chrfpp_ge_90_%": 0.0,
+        "draft_chrfpp_median": 73.67
+      },
+      {
+        "lang": "yo",
+        "rows": 7040,
+        "shared_rows": 259,
+        "chunks": 1506,
+        "chunks_removed": 131,
+        "rows_removed": 621,
+        "chunks_kept": 1375,
+        "rows_kept": 6419,
+        "draft_identical_%": 0.0,
+        "draft_chrfpp_ge_90_%": 0.0,
+        "draft_chrfpp_median": 48.07
+      },
+      {
+        "lang": "zu",
+        "rows": 7041,
+        "shared_rows": 259,
+        "chunks": 1506,
+        "chunks_removed": 131,
+        "rows_removed": 621,
+        "chunks_kept": 1375,
+        "rows_kept": 6420,
+        "draft_identical_%": 0.0,
+        "draft_chrfpp_ge_90_%": 0.07,
+        "draft_chrfpp_median": 66.72
+      },
+      {
+        "lang": "all",
+        "rows": 35199,
+        "shared_rows": 1295,
+        "chunks": 7530,
+        "chunks_removed": 655,
+        "rows_removed": 3105,
+        "chunks_kept": 6875,
+        "rows_kept": 32094,
+        "draft_identical_%": 0.0,
+        "draft_chrfpp_ge_90_%": 0.01,
+        "draft_chrfpp_median": 56.06
+      }
+    ],
+    "n_probe": 900,
+    "env": {
+      "python": "3.13.18",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92900,
+      "gpu": "NVIDIA L4",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "5.0.1",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-11T22:20:58+00:00"
+  },
+  "tokenise": {
+    "max_len": 2752,
+    "n_train": 6875,
+    "n_steps": 108,
+    "env": {
+      "python": "3.13.18",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92900,
+      "gpu": "NVIDIA L4",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "5.0.1",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-11T22:21:33+00:00"
+  },
+  "time_train": {
+    "seconds": 9335,
+    "n_steps": 108,
+    "env": {
+      "python": "3.13.18",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92900,
+      "gpu": "NVIDIA L4",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "5.0.1",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-12T00:57:58+00:00"
+  },
+  "train_done": {
+    "final_step": 108,
+    "dev_bpc_seconds": {
+      "40": 178,
+      "80": 178,
+      "108": 177
+    },
+    "lora": {
+      "r": 16,
+      "lora_alpha": 32,
+      "lora_dropout": 0.05,
+      "target_modules": "language_model_linear",
+      "task_type": "CAUSAL_LM"
+    },
+    "training_config": {
+      "output_dir": "/content/drive/MyDrive/healthmt/m2_step4/editor_gemma4b",
+      "num_train_epochs": 1,
+      "learning_rate": 0.0001,
+      "lr_scheduler_type": "cosine",
+      "warmup_steps": 0.03,
+      "weight_decay": 0.0,
+      "max_grad_norm": 1.0,
+      "label_smoothing_factor": 0.0,
+      "per_device_train_batch_size": 4,
+      "gradient_accumulation_steps": 16,
+      "bf16": true,
+      "gradient_checkpointing": true,
+      "gradient_checkpointing_kwargs": {
+        "use_reentrant": false
+      },
+      "save_strategy": "steps",
+      "save_steps": 20,
+      "save_total_limit": null,
+      "eval_strategy": "no",
+      "logging_steps": 1,
+      "report_to": "none",
+      "seed": 42,
+      "dataloader_num_workers": 2,
+      "optim": "adamw_torch"
+    },
+    "env": {
+      "python": "3.13.18",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92900,
+      "gpu": "NVIDIA L4",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "5.0.1",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-12T00:57:58+00:00"
+  },
+  "shortlist": {
+    "shortlist": [
+      "step108"
+    ],
+    "dev_bpc": [
+      {
+        "model": "step108",
+        "bpc_afridoc": 0.4584,
+        "bpc_tico19": 0.5363,
+        "bpc": 0.4974,
+        "chunks": 900
+      },
+      {
+        "model": "step80",
+        "bpc_afridoc": 0.4595,
+        "bpc_tico19": 0.5367,
+        "bpc": 0.4981,
+        "chunks": 900
+      },
+      {
+        "model": "step40",
+        "bpc_afridoc": 0.4711,
+        "bpc_tico19": 0.5416,
+        "bpc": 0.5064,
+        "chunks": 900
+      },
+      {
+        "model": "step0",
+        "bpc_afridoc": 0.552,
+        "bpc_tico19": 0.6064,
+        "bpc": 0.5792,
+        "chunks": 900
+      }
+    ],
+    "env": {
+      "python": "3.13.18",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92900,
+      "gpu": "NVIDIA L4",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "5.0.1",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-12T00:58:04+00:00"
+  },
+  "session_a_done": {
+    "gpu_used": {
+      "gpu": "L4",
+      "hours_since_cell1": 2.78,
+      "units_per_hour": 2.4,
+      "units": 6.7,
+      "note": "this session only, from the first line of cell 1 (compare Colab's resources panel)"
+    },
+    "shortlist": [
+      "step108"
+    ],
+    "env": {
+      "python": "3.13.18",
+      "torch": "2.14.1+cu130",
+      "cuda": "13.0",
+      "cudnn": 92900,
+      "gpu": "NVIDIA L4",
+      "gpu_count": 1,
+      "transformers": "5.23.0",
+      "accelerate": "1.16.0",
+      "peft": "0.21.3",
+      "datasets": "5.0.1",
+      "sacrebleu": "2.6.0",
+      "huggingface_hub": "1.33.0"
+    },
+    "time_utc": "2026-12-12T00:58:14+00:00"
+  }
+}
