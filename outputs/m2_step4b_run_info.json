@@ -1,0 +1,212 @@
+{
+ "step": "M2 step 4 session B: engine, dev generation, dev report, gate, selection, release",
+ "env": {
+  "python": "3.13.18",
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "cudnn": 92900,
+  "gpu": "NVIDIA L4",
+  "gpu_count": 1,
+  "transformers": "5.23.0",
+  "accelerate": "1.16.0",
+  "peft": "0.21.3",
+  "datasets": "5.0.1",
+  "sacrebleu": "2.6.0",
+  "huggingface_hub": "1.33.0"
+ },
+ "model": {
+  "name": "afriquegemma_4b",
+  "model_id": "McGill-NLP/AfriqueGemma-4B",
+  "revision": "9a2e30b35412bb1d7ae70423753286b45d5442dc",
+  "task": "causal_lm",
+  "style": "plain",
+  "licence": "CC BY 4.0 on the card; Gemma 3 derivative (google/gemma-3-4b-pt): Gemma Terms of Use apply"
+ },
+ "selection_rule": "m2-selection-v3",
+ "prompt_version": "editor-prompt-v1",
+ "token_limits": {
+  "am": 2048,
+  "ha": 1536,
+  "sw": 1536,
+  "yo": 1536,
+  "zu": 1536
+ },
+ "max_model_len": 3328,
+ "engine": {
+  "chunks": 50,
+  "spot_chunks": 20,
+  "transformers_seconds": 333.5,
+  "transformers_gen_tokens": 16463,
+  "batch_size": 16,
+  "vllm_version": "0.35.0",
+  "vllm_mode": "lora",
+  "vllm_load_seconds": 152.8,
+  "vllm_gen_seconds": 33.0,
+  "vllm_gen_tokens": 14802,
+  "spot_check": {
+   "chunks": 20,
+   "sentences": 96,
+   "chunks_identical_%": 35.0,
+   "identical_%": 80.21,
+   "mean_chrfpp": 97.18
+  },
+  "all_50": {
+   "chunks": 50,
+   "sentences": 236,
+   "chunks_identical_%": 48.0,
+   "identical_%": 81.36,
+   "mean_chrfpp": 97.53
+  },
+  "checks": {
+   "speedup": 10.1,
+   "speedup_ok": true,
+   "identical_ok": true,
+   "chrfpp_ok": true
+  },
+  "engine": "vllm",
+  "rule": "vLLM if >= 2x faster (generation seconds, same 50 chunks) AND spot check >= 70% identical sentences AND mean chrF++ >= 95; else transformers"
+ },
+ "dev_generation": {
+  "step108": {
+   "engine": "vllm",
+   "mode": "lora",
+   "load_seconds": 57.2,
+   "gen_seconds": 852.6,
+   "version": "0.35.0",
+   "chunks": 1837,
+   "gen_tokens": 569602,
+   "wall_seconds": 926.3
+  }
+ },
+ "shortlist": [
+  "step108"
+ ],
+ "decision": {
+  "chosen": "step108",
+  "selection_flagged": true,
+  "continue_to_step5": false,
+  "tico_dev_resampling": "documents",
+  "continue_table": [
+   {
+    "metric": "chrfpp",
+    "system": "raw",
+    "value": 55.94,
+    "draft": 56.93,
+    "delta": -0.99,
+    "ci95_low": -1.59,
+    "ci95_high": -0.48,
+    "required": "system > draft",
+    "passes": false,
+    "decides": true
+   },
+   {
+    "metric": "ssa_comet",
+    "system": "raw",
+    "value": 0.5917,
+    "draft": 0.5891,
+    "delta": 0.0026,
+    "ci95_low": -0.0002,
+    "ci95_high": 0.0051,
+    "required": "system > draft",
+    "passes": true,
+    "decides": true
+   },
+   {
+    "metric": "wrong_value_%",
+    "system": "gated",
+    "value": 0.0658,
+    "draft": 0.9868,
+    "delta": -0.9211,
+    "ci95_low": -2.4908,
+    "ci95_high": -0.0771,
+    "required": "system <= draft",
+    "passes": true,
+    "decides": true
+   },
+   {
+    "metric": "gate_fallback_%",
+    "system": "gated",
+    "value": 2.5837,
+    "draft": NaN,
+    "delta": NaN,
+    "ci95_low": NaN,
+    "ci95_high": NaN,
+    "required": "system <= 20",
+    "passes": true,
+    "decides": true
+   },
+   {
+    "metric": "wrong_value_%",
+    "system": "raw",
+    "value": 0.3947,
+    "draft": 0.9868,
+    "delta": -0.5921,
+    "ci95_low": -2.2636,
+    "ci95_high": 0.3236,
+    "required": "report only",
+    "passes": null,
+    "decides": false
+   }
+  ],
+  "copy_rate": {
+   "identical_to_draft_%": 0.38,
+   "chrfpp_vs_draft_mean": 83.72,
+   "label": null
+  },
+  "m1_dev": "generated (vLLM)"
+ },
+ "release": {
+  "repo": "yab333/afrihealth-m2-editor-gemma4b",
+  "tag": "m2-editor-gemma4b-v1",
+  "revision": "555b0dcc10150ccb81dfcc8f105c05cf00134c1e",
+  "checkpoint": "step108",
+  "candidate_revision": "f59d57d2e8753a8adc4f300c4941d0e4d1950b48",
+  "card_updated": true,
+  "private": true
+ },
+ "m1_dev": "generated (vLLM)",
+ "drafts": {
+  "repo": "yab333/afrihealth-m2-drafts",
+  "revision": "62a5049bb170c9e928bc263a18dde9c4716a0b3e"
+ },
+ "gpu_used": {
+  "gpu": "L4",
+  "hours_since_cell1": 1.56,
+  "units_per_hour": 2.4,
+  "units": 3.7,
+  "note": "this session only, from the first line of cell 1 (compare Colab's resources panel)"
+ },
+ "step5_estimate": [
+  {
+   "item": "editor generation, ft drafts (vllm)",
+   "hours": 0.64,
+   "units_at_2.4": 1.5,
+   "engine": "vllm"
+  },
+  {
+   "item": "SSA-COMET (edit + gated, new segments; upper bound)",
+   "hours": 0.72,
+   "units_at_2.4": 1.7,
+   "engine": "vllm"
+  },
+  {
+   "item": "setup + model loads",
+   "hours": 0.3,
+   "units_at_2.4": 0.7,
+   "engine": "vllm"
+  },
+  {
+   "item": "total (ft drafts only)",
+   "hours": 1.66,
+   "units_at_2.4": 4.0,
+   "engine": "vllm"
+  },
+  {
+   "item": "total if M2 also runs on bare drafts (generation x2)",
+   "hours": 2.3,
+   "units_at_2.4": 5.5,
+   "engine": "vllm"
+  }
+ ],
+ "test_sets_read": false
+}

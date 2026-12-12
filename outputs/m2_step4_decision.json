@@ -1,0 +1,74 @@
+{
+ "chosen": "step108",
+ "selection_flagged": true,
+ "continue_to_step5": false,
+ "tico_dev_resampling": "documents",
+ "continue_table": [
+  {
+   "metric": "chrfpp",
+   "system": "raw",
+   "value": 55.94,
+   "draft": 56.93,
+   "delta": -0.99,
+   "ci95_low": -1.59,
+   "ci95_high": -0.48,
+   "required": "system > draft",
+   "passes": false,
+   "decides": true
+  },
+  {
+   "metric": "ssa_comet",
+   "system": "raw",
+   "value": 0.5917,
+   "draft": 0.5891,
+   "delta": 0.0026,
+   "ci95_low": -0.0002,
+   "ci95_high": 0.0051,
+   "required": "system > draft",
+   "passes": true,
+   "decides": true
+  },
+  {
+   "metric": "wrong_value_%",
+   "system": "gated",
+   "value": 0.0658,
+   "draft": 0.9868,
+   "delta": -0.9211,
+   "ci95_low": -2.4908,
+   "ci95_high": -0.0771,
+   "required": "system <= draft",
+   "passes": true,
+   "decides": true
+  },
+  {
+   "metric": "gate_fallback_%",
+   "system": "gated",
+   "value": 2.5837,
+   "draft": NaN,
+   "delta": NaN,
+   "ci95_low": NaN,
+   "ci95_high": NaN,
+   "required": "system <= 20",
+   "passes": true,
+   "decides": true
+  },
+  {
+   "metric": "wrong_value_%",
+   "system": "raw",
+   "value": 0.3947,
+   "draft": 0.9868,
+   "delta": -0.5921,
+   "ci95_low": -2.2636,
+   "ci95_high": 0.3236,
+   "required": "report only",
+   "passes": null,
+   "decides": false
+  }
+ ],
+ "copy_rate": {
+  "identical_to_draft_%": 0.38,
+  "chrfpp_vs_draft_mean": 83.72,
+  "label": null
+ },
+ "m1_dev": "generated (vLLM)"
+}

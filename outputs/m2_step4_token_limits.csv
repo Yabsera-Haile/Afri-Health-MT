@@ -1,0 +1,10 @@
+dataset,lang,chunks,token_limit,ref_tokens_median,ref_tokens_p99,ref_tokens_max,refs_over_limit
+afridoc,am,209,2048,294,516,533,0
+afridoc,ha,209,1536,266,485,533,0
+afridoc,sw,209,1536,245,431,487,0
+afridoc,yo,209,1536,420,794,911,0
+afridoc,zu,209,1536,276,469,564,0
+tico19,am,198,2048,269,552,615,0
+tico19,ha,198,1536,240,481,544,0
+tico19,sw,198,1536,247,493,515,0
+tico19,zu,198,1536,284,545,600,0

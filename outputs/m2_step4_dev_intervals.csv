@@ -1,0 +1,13 @@
+metric,A,B,delta,ci95_low,ci95_high,clusters,resampling,dataset,system,baseline
+chrfpp_all,55.94,56.93,-0.99,-1.59,-0.48,33,documents,afridoc,editor_step108,nllb_ft_draft
+chrfpp_avg,55.19,56.14,-0.96,-1.5,-0.47,33,documents,afridoc,editor_step108,nllb_ft_draft
+ssa_comet,0.5917,0.5891,0.0026,-0.0002,0.0051,33,documents,afridoc,editor_step108,nllb_ft_draft
+chrfpp_all,56.98,56.93,0.05,-0.12,0.24,33,documents,afridoc,gate_step108,nllb_ft_draft
+chrfpp_avg,56.17,56.14,0.03,-0.15,0.21,33,documents,afridoc,gate_step108,nllb_ft_draft
+ssa_comet,0.5953,0.5891,0.0062,0.0045,0.0078,33,documents,afridoc,gate_step108,nllb_ft_draft
+chrfpp_all,51.43,51.87,-0.44,-1.24,0.31,13,documents,tico19,editor_step108,nllb_ft_draft
+chrfpp_avg,49.87,50.33,-0.46,-1.23,0.29,13,documents,tico19,editor_step108,nllb_ft_draft
+ssa_comet,0.5697,0.5614,0.0083,0.0051,0.0114,13,documents,tico19,editor_step108,nllb_ft_draft
+chrfpp_all,52.35,51.87,0.48,0.1,0.76,13,documents,tico19,gate_step108,nllb_ft_draft
+chrfpp_avg,50.78,50.33,0.45,0.04,0.73,13,documents,tico19,gate_step108,nllb_ft_draft
+ssa_comet,0.5713,0.5614,0.0099,0.0072,0.0125,13,documents,tico19,gate_step108,nllb_ft_draft

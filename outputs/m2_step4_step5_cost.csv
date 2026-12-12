@@ -1,0 +1,6 @@
+item,hours,units_at_2.4,engine
+"editor generation, ft drafts (vllm)",0.64,1.5,vllm
+"SSA-COMET (edit + gated, new segments; upper bound)",0.72,1.7,vllm
+setup + model loads,0.3,0.7,vllm
+total (ft drafts only),1.66,4.0,vllm
+total if M2 also runs on bare drafts (generation x2),2.3,5.5,vllm

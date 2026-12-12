@@ -1,0 +1,6 @@
+metric,system,value,draft,delta,ci95_low,ci95_high,required,passes,decides
+chrfpp,raw,55.94,56.93,-0.99,-1.59,-0.48,system > draft,False,True
+ssa_comet,raw,0.5917,0.5891,0.0026,-0.0002,0.0051,system > draft,True,True
+wrong_value_%,gated,0.0658,0.9868,-0.9211,-2.4908,-0.0771,system <= draft,True,True
+gate_fallback_%,gated,2.5837,,,,,system <= 20,True,True
+wrong_value_%,raw,0.3947,0.9868,-0.5921,-2.2636,0.3236,report only,,False

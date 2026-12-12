@@ -1,0 +1,34 @@
+{
+ "chunks": 50,
+ "spot_chunks": 20,
+ "transformers_seconds": 333.5,
+ "transformers_gen_tokens": 16463,
+ "batch_size": 16,
+ "vllm_version": "0.35.0",
+ "vllm_mode": "lora",
+ "vllm_load_seconds": 152.8,
+ "vllm_gen_seconds": 33.0,
+ "vllm_gen_tokens": 14802,
+ "spot_check": {
+  "chunks": 20,
+  "sentences": 96,
+  "chunks_identical_%": 35.0,
+  "identical_%": 80.21,
+  "mean_chrfpp": 97.18
+ },
+ "all_50": {
+  "chunks": 50,
+  "sentences": 236,
+  "chunks_identical_%": 48.0,
+  "identical_%": 81.36,
+  "mean_chrfpp": 97.53
+ },
+ "checks": {
+  "speedup": 10.1,
+  "speedup_ok": true,
+  "identical_ok": true,
+  "chrfpp_ok": true
+ },
+ "engine": "vllm",
+ "rule": "vLLM if >= 2x faster (generation seconds, same 50 chunks) AND spot check >= 70% identical sentences AND mean chrF++ >= 95; else transformers"
+}
