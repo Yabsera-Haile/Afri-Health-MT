@@ -61,5 +61,31 @@
     "candidates": "editor checkpoints at steps 40, 80 and the final step (checkpoints every 20 steps exist only for resuming)",
     "metric": "teacher-forced bits per character of the reference with draft on the Step 3 probe chunks (outputs/m2_step3_probe_chunks.json: 100 chunks per dataset x language, AFRIDOC validation + TICO-19 dev, NLLB-ft drafts), pooled within (dataset, language), macro over languages per dataset, mean of the two datasets (evaluate.probe_summary)",
     "rule": "shortlist = the lowest-bpc checkpoint, plus the final checkpoint if different (at most 2). Only shortlisted checkpoints are generated on the dev sets; the v2 rule (TICO-19 dev gate, then AFRIDOC validation SSA-COMET within 0.005 then chrF++) chooses among them."
+  },
+  "continue_to_step5": {
+    "date": "2026-12-12",
+    "decided_before_any_m2_output": true,
+    "system": "selected editor checkpoint, raw output (no gate); chunks whose numbering does not give lines 1..n scored raw (all text on the first sentence, others empty)",
+    "baseline": "NLLB-ft drafts (ft_full, nllb600-ft-v1) of the same sentences (the copy baseline)",
+    "dataset": "afridoc validation, all 4,884 pairs",
+    "criteria": [
+      {
+        "metric": "chrfpp",
+        "definition": "dev_scores()['all'] (corpus chrF++ over all validation pairs)",
+        "comparison": "edit > draft"
+      },
+      {
+        "metric": "ssa_comet",
+        "definition": "mean segment SSA-COMET (McGill-NLP/ssa-comet-mtl) over all validation pairs",
+        "comparison": "edit > draft"
+      },
+      {
+        "metric": "wrong_value_%",
+        "definition": "share of source quantities with audit status wrong_value (align_numbers), pooled over all pairs and languages",
+        "comparison": "edit <= draft"
+      }
+    ],
+    "decision": "continue only if all three hold (point estimates; paired document-resampled bootstrap reported, not used); otherwise stop after the dev report and generate on no test set",
+    "not_used": "gated systems and TICO-19 dev (reported only)"
   }
 }

@@ -18,6 +18,10 @@ def test_rule_file_is_the_agreed_rule():
     assert "at most 2" in r["shortlist"]["rule"]
     assert r["gate"]["comparison"] == ">=" and r["primary"]["comet_tol"] == 0.005
     assert "tico19 test" in r["never_used_for_selection"]
+    c = r["continue_to_step5"]
+    assert c["decided_before_any_m2_output"] and c["dataset"].startswith("afridoc validation")
+    assert [(x["metric"], x["comparison"]) for x in c["criteria"]] == [
+        ("chrfpp", "edit > draft"), ("ssa_comet", "edit > draft"), ("wrong_value_%", "edit <= draft")]
 
 
 def test_gate_then_afridoc_criterion():

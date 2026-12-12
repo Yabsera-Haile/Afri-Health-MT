@@ -94,3 +94,23 @@ zero-shot TranslatePsy. SSA-COMET-QE is likewise report-only.
   chunks keep the draft (built from the same outputs, no new generation).
 - M1 on the dev sets only if vLLM qualifies (otherwise M1 vs M2 is compared on test in Step 5).
 - Test sets are not touched in Step 4.
+- Budget: Session A (training + dev bpc, L4) used 6.7 units; 56 units remained after it (2026-12-12). Session A
+  result: 108 steps (655 of 7530 chunks dropped), dev bpc 0.579 -> 0.497, shortlist = [step108] (final = best).
+- Dev report (Session B) includes, per language and dataset: d-chrF, chrF++, reference SSA-COMET; the editor's copy
+  rate (% of chunks identical to the draft, chrF++ of the edit against the draft); the stopping rate (EOS before the
+  token limit) and the token limit per language; the numbering-mismatch rate; number errors (wrong_value /
+  calendar_error) introduced and fixed relative to the draft; the gate's fallback and flag rates.
+
+## Stop or continue to Step 5 (fixed 2026-12-12, before any M2 dev output exists)
+Continue to Step 5 only if the **selected editor's raw output** (step 108; no gate, chunks that lose their numbering
+scored raw as above) beats the copy baseline, the NLLB-ft (`ft_full`) drafts it edits, on **AFRIDOC-MT validation**
+(all 4,884 pairs), on all three of:
+1. corpus chrF++ (`dev_scores()['all']`, as the selection rule): edit > draft;
+2. reference SSA-COMET (`ssa-comet-mtl`, mean segment score over all pairs): edit > draft;
+3. number safety: wrong_value_% of source quantities (number audit, pooled over all pairs and languages) of the
+   edit <= that of the draft.
+
+Point estimates decide; paired document-resampled bootstrap intervals are reported alongside, never used to decide.
+Otherwise: stop after the dev report, generate on no test set, and report the negative result. The gated systems
+(gate, "edit only flagged") and TICO-19 dev are reported but do not enter this decision. Rule in
+`M1/m2_selection.json` (`continue_to_step5`).
