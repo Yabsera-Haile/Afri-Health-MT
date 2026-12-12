@@ -1,0 +1,26 @@
+{
+ "note": "private backups of the Step 4 checkpoints with dev bpc; the selected one gets tag m2-editor-gemma4b-v1 in Session B",
+ "shortlist": [
+  "step108"
+ ],
+ "checkpoints": {
+  "step40": {
+   "repo": "yab333/afrihealth-m2-editor-gemma4b",
+   "tag": "candidate-step40",
+   "revision": "dba68ea652e5bb94beab376d7fd248653db048bc",
+   "dev_bpc": 0.5064
+  },
+  "step80": {
+   "repo": "yab333/afrihealth-m2-editor-gemma4b",
+   "tag": "candidate-step80",
+   "revision": "02c2f6b59190703b13eca1f2d20b3543fc411765",
+   "dev_bpc": 0.4981
+  },
+  "step108": {
+   "repo": "yab333/afrihealth-m2-editor-gemma4b",
+   "tag": "candidate-step108",
+   "revision": "f59d57d2e8753a8adc4f300c4941d0e4d1950b48",
+   "dev_bpc": 0.4974
+  }
+ }
+}
