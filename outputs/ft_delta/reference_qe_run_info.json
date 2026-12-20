@@ -1,0 +1,15 @@
+{
+ "what": "SSA-COMET-QE of the AfriDoc-MT health test references (source + reference as hypothesis)",
+ "model": "McGill-NLP/ssa-comet-qe",
+ "segments": 9910,
+ "qe_seconds": 233,
+ "gpu": "NVIDIA L4",
+ "hours": 0.12,
+ "units_at_2.4": 0.3,
+ "bootstrap": {
+  "n": 1000,
+  "seed": 42,
+  "resampling": "documents (61)"
+ },
+ "report_only": true
+}
