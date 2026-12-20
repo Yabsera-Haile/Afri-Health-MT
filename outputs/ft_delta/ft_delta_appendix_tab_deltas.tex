@@ -1,0 +1,30 @@
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrrrrl}
+\toprule
+ & & \% identical & Mean $\Delta$ [95\% CI] & Median $\Delta$ & \% worse / better & Mean $\Delta$ w/o & Worst-5\% share & Verdict \\
+ & & outputs & & (changed) & (changed) & worst 5\% & (even spread) & \\
+\midrule
+AfriDoc-MT & am & 4 & $-$0.020 [$-$0.024, $-$0.017] & $-$0.012 & 57 / 31 & $-$0.011 & 30\% (8\%) & broad \\
+ & ha & 3 & $-$0.002 [$-$0.006, +0.002] & 0.000 & 45 / 47 & +0.007 & 34\% (10\%) & mixed \\
+ & sw & 7 & $-$0.003 [$-$0.005, 0.000] & $-$0.001 & 43 / 40 & +0.003 & 37\% (10\%) & mixed \\
+ & yo & 1 & +0.009 [+0.004, +0.013] & +0.004 & 44 / 49 & +0.017 & 31\% (11\%) & no decrease \\
+ & zu & 4 & $-$0.009 [$-$0.011, $-$0.007] & $-$0.005 & 50 / 33 & $-$0.003 & 33\% (9\%) & broad \\
+\cmidrule(lr){1-9}
+TICO-19 & am & 4 & $-$0.031 [$-$0.037, $-$0.024] & $-$0.019 & 62 / 27 & $-$0.019 & 33\% (8\%) & broad \\
+ & ha & 3 & $-$0.002 [$-$0.006, +0.001] & +0.001 & 44 / 45 & +0.007 & 36\% (11\%) & mixed \\
+ & sw & 6 & $-$0.022 [$-$0.026, $-$0.018] & $-$0.013 & 59 / 26 & $-$0.014 & 28\% (8\%) & broad \\
+ & zu & 4 & $-$0.016 [$-$0.019, $-$0.012] & $-$0.011 & 58 / 26 & $-$0.009 & 29\% (8\%) & broad \\
+\cmidrule(lr){1-9}
+FLORES-200 & am & 2 & $-$0.023 [$-$0.027, $-$0.019] & $-$0.016 & 60 / 30 & $-$0.015 & 26\% (8\%) & broad \\
+ & ha & 2 & $-$0.006 [$-$0.010, $-$0.002] & 0.000 & 47 / 45 & +0.002 & 31\% (10\%) & mixed \\
+ & sw & 5 & $-$0.013 [$-$0.015, $-$0.010] & $-$0.008 & 54 / 32 & $-$0.006 & 30\% (9\%) & broad \\
+ & yo & 0 & $-$0.009 [$-$0.013, $-$0.004] & $-$0.010 & 54 / 38 & $-$0.001 & 25\% (8\%) & broad \\
+ & zu & 4 & $-$0.014 [$-$0.016, $-$0.012] & $-$0.010 & 57 / 28 & $-$0.008 & 28\% (8\%) & broad \\
+\bottomrule
+\end{tabular}
+\caption{$\Delta$ is the per-sentence reference-based SSA-COMET score of TP-FT minus that of zero-shot TranslatePsy on the same sentence; verdicts: concentrated if the worst 5\% of sentences carry $\geq$50\% of the negative $\Delta$ and the median $\Delta$ of changed sentences is within $\pm$0.005, broad if that median is $\leq -0.005$ and more changed sentences are worse than better, mixed otherwise, and no decrease if the mean $\Delta \geq 0$. The chrF++ and SSA-COMET-QE versions and the NLLB-FT $-$ NLLB rows are in the supplementary CSV.}
+\label{tab:deltas}
+\end{table*}

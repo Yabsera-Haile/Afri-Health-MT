@@ -81,8 +81,8 @@ def test_finetune_significance_holm_family_and_avg4():
 
 def test_tex_num_signs():
     assert ev._tex_num(-2.04, 1, True) == "$-$2.0"
-    assert ev._tex_num(0.04, 1, True) == "+0.0"
-    assert ev._tex_num(-0.0004, 3, True) == "+0.000"                 # no negative zero
+    assert ev._tex_num(0.04, 1, True) == "0.0"                    # rounds to zero: no sign
+    assert ev._tex_num(-0.0004, 3, True) == "0.000"                  # no negative zero
     assert ev._tex_num(0.6123, 3) == "0.612"
 
 
@@ -213,3 +213,12 @@ def test_reference_qe_table():
     assert w.loc["am", "gap_closed_m1_mix"] == pytest.approx(0.4)          # 0.04 of the 0.10 gap closed
     l = long.set_index(["system", "lang"])
     assert l.loc[("m1_mix", "am"), "system_minus_reference"] == pytest.approx(0.06)
+
+
+def test_delta_appendix_latex_single_pair_identical_column():
+    s = ev.delta_summary(_deltas([-0.02] * 15 + [0.0] * 5), n=50).assign(dataset="tico19", A="m1_mix", B="zs_2b")
+    tex = ev.delta_appendix_latex(s, "ssa_comet", pairs=[("m1_mix", "zs_2b")], digits=3, pct_digits=0, identical=True,
+                                  size="\\small", label="tab:deltas")
+    assert "\\small" in tex and "\\begin{tabular}{llrrrrrrl}" in tex and "\\textbf{" not in tex   # no pair header
+    row = [l for l in tex.splitlines() if l.startswith("TICO-19")][0]
+    assert row.startswith("TICO-19 & am & 25 & $-$0.015 [") and "100 / 0" in row and row.endswith("broad \\\\")

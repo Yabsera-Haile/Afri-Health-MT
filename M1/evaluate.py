@@ -4313,9 +4313,11 @@ def merged_finetune_table(sig, pairs=FT_PAIRS):
 
 
 def _tex_num(x, digits, signed=False):
+    """LaTeX number rounded once; signed adds '+' to positive values; values that round to zero get no sign."""
     s = f"{abs(x):.{digits}f}"
-    neg = x < 0 and float(s) != 0
-    return ("$-$" if neg else "+" if signed else "") + s
+    if float(s) == 0:
+        return s
+    return ("$-$" if x < 0 else "+" if signed else "") + s
 
 
 def finetune_table_latex(table, metrics=("chrfpp", "ssa_comet"), datasets=("afridoc", "tico19", "flores200"),
@@ -4577,17 +4579,19 @@ def worst_tag_counts(worst, by=("dataset", "A", "B", "lang")):
 
 def delta_appendix_latex(summary, metric, pairs=(("m1_mix", "zs_2b"), ("nllb600_ft", "nllb600_zs")),
                          datasets=("afridoc", "tico19", "flores200"), langs=LANGS, digits=None, caption=None,
-                         label=None):
+                         label=None, pct_digits=1, identical=False, size="\\footnotesize"):
     """
-    Appendix table* (booktabs) from delta_summary rows (with dataset, A, B columns) for one metric: one block per pair,
-    rows = dataset x language. Columns: mean delta [95% CI], median delta (changed only), % worse / % better (changed
-    only), mean delta without the worst 5%, worst-5% share of the loss (share if spread evenly), verdict.
-    Rounds once here (digits: 4 for COMET metrics, 2 for chrF++ unless given).
+    Appendix table* (booktabs) from delta_summary rows (with dataset, A, B columns) for one metric: rows = dataset x
+    language (one block per pair; no pair header row when only one pair is given). Columns: [% identical outputs, if
+    identical=True], mean delta [95% CI], median delta (changed only), % worse / % better (changed only), mean delta
+    without the worst 5%, worst-5% share of the loss (share if spread evenly), verdict.
+    Rounds once here (digits: 4 for COMET metrics, 2 for chrF++ unless given; pct_digits for % identical and
+    % worse / better).
     """
     digits = digits if digits is not None else (2 if metric == "chrfpp" else 4)
     name = METRIC_LABELS.get(metric, metric)
     num = lambda x: "--" if x != x else _tex_num(x, digits, signed=True)
-    pc = lambda x: "--" if x != x else f"{x:.1f}"
+    pc = lambda x: "--" if x != x else f"{x:.{pct_digits}f}"
     share = lambda x: "--" if x != x else f"{100 * x:.0f}\\%"
     S = summary[summary.metric == metric]
     caption = caption or (
@@ -4602,18 +4606,21 @@ def delta_appendix_latex(summary, metric, pairs=(("m1_mix", "zs_2b"), ("nllb600_
         "$\\geq$50\\% of the loss and the changed-only median is within the unchanged band; broad = changed-only median "
         "below the band and more changed sentences worse than better; mixed = otherwise.")
     label = label or f"tab:ft-deltas-{metric.replace('_', '-')}"
-    ncol = 8
-    out = ["\\begin{table*}[t]", "\\centering", "\\footnotesize", "\\setlength{\\tabcolsep}{4pt}",
-           "\\begin{tabular}{llrrrrrl}", "\\toprule",
-           " & & Mean $\\Delta$ [95\\% CI] & Median $\\Delta$ & \\% worse / better & Mean $\\Delta$ w/o & "
+    ncol = 8 + bool(identical)
+    head1, head2 = (" & \\% identical", " & outputs") if identical else ("", "")
+    out = ["\\begin{table*}[t]", "\\centering", size, "\\setlength{\\tabcolsep}{4pt}",
+           "\\begin{tabular}{ll" + "r" * (ncol - 3) + "l}", "\\toprule",
+           " &" + head1 + " & Mean $\\Delta$ [95\\% CI] & Median $\\Delta$ & \\% worse / better & Mean $\\Delta$ w/o & "
            "Worst-5\\% share & Verdict \\\\",
-           " & & & (changed) & (changed) & worst 5\\% & (even spread) & \\\\"]
+           " &" + head2 + " & & (changed) & (changed) & worst 5\\% & (even spread) & \\\\"]
     for a, b in pairs:
         P = S[(S.A == a) & (S.B == b)]
         if P.empty:
             continue
-        out += ["\\midrule", f"\\multicolumn{{{ncol}}}{{l}}{{\\textbf{{{FT_SYSTEM_LABELS.get(a, a)} $-$ "
-                             f"{FT_SYSTEM_LABELS.get(b, b)}}}}} \\\\", "\\midrule"]
+        out.append("\\midrule")
+        if len(pairs) > 1:
+            out += [f"\\multicolumn{{{ncol}}}{{l}}{{\\textbf{{{FT_SYSTEM_LABELS.get(a, a)} $-$ "
+                    f"{FT_SYSTEM_LABELS.get(b, b)}}}}} \\\\", "\\midrule"]
         first = True
         for ds in datasets:
             D = P[P.dataset == ds].set_index("lang")
@@ -4626,7 +4633,7 @@ def delta_appendix_latex(summary, metric, pairs=(("m1_mix", "zs_2b"), ("nllb600_
             for i, l in enumerate(ls):
                 r = D.loc[l]
                 out.append(" & ".join([
-                    FT_DATASET_LABELS.get(ds, ds) if i == 0 else "", l,
+                    FT_DATASET_LABELS.get(ds, ds) if i == 0 else "", l] + ([pc(r["identical_%"])] if identical else []) + [
                     f"{num(r['mean'])} [{num(r.ci95_low)}, {num(r.ci95_high)}]", num(r.median_changed),
                     f"{pc(r['worse_changed_%'])} / {pc(r['improved_changed_%'])}", num(r.mean_without_worst),
                     f"{share(r.worst_share_of_loss)} ({share(r.worst_share_if_uniform)})", r.verdict]) + " \\\\")
