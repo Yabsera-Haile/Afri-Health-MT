@@ -1864,7 +1864,7 @@ def _complete_docs(outputs, lang, units_ds, doc_of, n_docs):
 
 
 def paired_bootstrap_langs(outputs_a, outputs_b, units_ds, docs_ds, langs=LANGS, doc_of=None,
-                           n=1000, seed=42, metric="chrf"):
+                           n=1000, seed=42, metric="chrf", digits=2):
     """
     Document-level paired bootstrap of system A vs B on d-chrF (metric="bleu": d-BLEU).
     The 61 test documents are resampled with replacement; the same resamples are used for both
@@ -1894,7 +1894,7 @@ def paired_bootstrap_langs(outputs_a, outputs_b, units_ds, docs_ds, langs=LANGS,
             res[side] = score(st.sum(0))
             boot[side].append(np.array([score(st[i].sum(0)) for i in idx]))
         rows.append(res)
-    return _bootstrap_table(rows, boot, f"d_{metric}", digits=2)
+    return _bootstrap_table(rows, boot, f"d_{metric}", digits=digits)
 
 
 def _doc_resamples(n_docs, n=1000, seed=42):
@@ -1908,9 +1908,11 @@ def _bootstrap_table(rows, boot, name, digits):
     rows: [{"lang", "a", "b"}] full-test-set scores; boot: {"a": [...], "b": [...]} one array of
     resampled scores per language. Adds the macro 'avg' row. One-sided p-values for both
     directions (p_A_not_better = share of resamples with A <= B; 0.0 means p < 1/n) and two-sided.
+    digits=None keeps full precision (round once, when formatting a paper table).
     """
     import numpy as np
     import pandas as pd
+    round_ = (lambda x, d: float(x)) if digits is None else round
     diffs = [a - b for a, b in zip(boot["a"], boot["b"])]
     rows = rows + [{"lang": "avg", "a": np.mean([r["a"] for r in rows]), "b": np.mean([r["b"] for r in rows])}]
     diffs.append(np.mean(boot["a"], axis=0) - np.mean(boot["b"], axis=0))
@@ -1918,15 +1920,15 @@ def _bootstrap_table(rows, boot, name, digits):
     for r, d in zip(rows, diffs):
         lo, hi = np.percentile(d, [2.5, 97.5])
         p_nb, p_nw = float(np.mean(d <= 0)), float(np.mean(d >= 0))
-        out.append({"lang": r["lang"], f"A_{name}": round(r["a"], digits), f"B_{name}": round(r["b"], digits),
-                    "delta": round(r["a"] - r["b"], digits), "ci95_low": round(lo, digits),
-                    "ci95_high": round(hi, digits), "p_A_not_better": round(p_nb, 4),
+        out.append({"lang": r["lang"], f"A_{name}": round_(r["a"], digits), f"B_{name}": round_(r["b"], digits),
+                    "delta": round_(r["a"] - r["b"], digits), "ci95_low": round_(lo, digits),
+                    "ci95_high": round_(hi, digits), "p_A_not_better": round(p_nb, 4),
                     "p_A_not_worse": round(p_nw, 4), "p_two_sided": round(min(1.0, 2 * min(p_nb, p_nw)), 4)})
     return pd.DataFrame(out).set_index("lang")
 
 
 def segment_bootstrap_langs(details_a, details_b, doc_of, metric="ssa_comet", langs=LANGS,
-                            n=1000, seed=42):
+                            n=1000, seed=42, digits=4):
     """
     Paired bootstrap of A vs B on a segment-level metric whose system score is the mean over
     segments (SSA-COMET, SSA-COMET-QE). details_a/b: rows of evaluate_system's details files
@@ -1953,7 +1955,7 @@ def segment_bootstrap_langs(details_a, details_b, doc_of, metric="ssa_comet", la
             res[side] = total.sum() / count.sum()
             boot[side].append(times @ total / (times @ count))
         rows.append(res)
-    return _bootstrap_table(rows, boot, metric, digits=4)
+    return _bootstrap_table(rows, boot, metric, digits=digits)
 
 
 def _group_index(groups, n_rows):
@@ -1966,7 +1968,7 @@ def _group_index(groups, n_rows):
 
 
 def sentence_bootstrap_langs(outputs_a, outputs_b, units_ds, groups=None, langs=LANGS,
-                             n=1000, seed=42, metric="chrfpp"):
+                             n=1000, seed=42, metric="chrfpp", digits=2):
     """
     Paired bootstrap of A vs B on a CORPUS metric over sentences (test sets without documents):
     metric = "chrfpp" (default), "chrf" or "bleu". Per-sentence SacreBLEU sufficient statistics
@@ -1997,7 +1999,7 @@ def sentence_bootstrap_langs(outputs_a, outputs_b, units_ds, groups=None, langs=
             res[side] = score(st.sum(0))
             boot[side].append(np.array([score(s) for s in times @ per_cluster]))
         rows.append(res)
-    return _bootstrap_table(rows, boot, metric, digits=2)
+    return _bootstrap_table(rows, boot, metric, digits=digits)
 
 
 def paired_bootstrap(outputs_a, outputs_b, lang, units_ds, docs_ds, doc_of=None,
@@ -4179,6 +4181,7 @@ FT_DATASET_LABELS = {"afridoc": "AfriDoc-MT", "tico19": "TICO-19", "flores200": 
 FT_GROUP_UNIT = {"afridoc": "documents", "tico19": "documents", "flores200": "articles"}
 SHARED_LANGS = ("am", "ha", "sw", "zu")                              # languages in all three test sets
 DELTA_EPS = {"ssa_comet": 0.005, "ssa_comet_qe": 0.005, "chrfpp": 0.5}  # |delta| below this = unchanged
+METRIC_LABELS = {"chrfpp": "chrF++", "ssa_comet": "SSA-COMET", "ssa_comet_qe": "SSA-COMET-QE", "d_chrf": "d-chrF"}
 WORST_TAGS = ("loop_or_limit", "truncation", "wrong_language", "number_change", "untranslated_english")
 WORST_PRIVATE_COLUMNS = ("group", "english_words", "source", "reference", "hyp_base", "hyp_ft")   # Drive only
 DETAIL_FIELDS = ("lid", "lid_ref", "hit_limit", "degenerate", "repetition", "length_ratio", "chrfpp")
@@ -4244,7 +4247,8 @@ def finetune_significance(sets, outputs, details, pairs=FT_PAIRS, metrics=("chrf
     Holm correction per dataset x metric (not across datasets): the family is every delta of that block, i.e. all
     pairs x (languages + 'avg' + 'avg4' where it differs from 'avg').
     outputs/details: {(dataset, system): rows}. Returns a long DataFrame (dataset, metric, A, B, lang, A_score,
-    B_score, delta, ci95_low, ci95_high, p_two_sided, p_holm, significant, resampling, in_holm_family).
+    B_score, delta, ci95_low, ci95_high, p_two_sided, p_holm, significant, resampling, in_holm_family). Scores, deltas and
+    intervals are kept at full precision: round once, when formatting (finetune_table_latex).
     """
     import pandas as pd
     frames = []
@@ -4258,12 +4262,13 @@ def finetune_significance(sets, outputs, details, pairs=FT_PAIRS, metrics=("chrf
             for a, b in pairs:
                 def run(ls):
                     if metric == "chrfpp":
-                        return sentence_bootstrap_langs(outputs[ds, a], outputs[ds, b], units, groups, ls, n, seed, "chrfpp")
+                        return sentence_bootstrap_langs(outputs[ds, a], outputs[ds, b], units, groups, ls, n, seed, "chrfpp",
+                                                        digits=None)
                     if metric == "d_chrf":
                         return paired_bootstrap_langs(outputs[ds, a], outputs[ds, b], units, afridoc_docs, ls, groups,
-                                                      n, seed, "chrf")
+                                                      n, seed, "chrf", digits=None)
                     return segment_bootstrap_langs(details[ds, a], details[ds, b], _group_index(groups, len(units)),
-                                                   metric, ls, n, seed)
+                                                   metric, ls, n, seed, digits=None)
                 t = run(langs)
                 t.loc["avg4"] = run(sub).loc["avg"] if sub != langs else t.loc["avg"]
                 t.columns = ["A_score" if c.startswith("A_") else "B_score" if c.startswith("B_") else c for c in t.columns]
@@ -4445,30 +4450,26 @@ def delta_summary(deltas, eps=DELTA_EPS, worst=0.05, trim=0.05, n=1000, seed=42,
     rows' groups), median, std, IQR, improved/worse/unchanged % (|delta| < eps[metric] = unchanged) over all sentences
     and over changed sentences only (outputs not identical), delta_concentration, and delta_verdict (on the
     changed-only statistics). The sentence chrF++ mean is a mean of sentence scores, not a corpus chrF++ delta.
+    Full precision (round once, when formatting: delta_appendix_latex).
     """
     import numpy as np
     import pandas as pd
     rows = []
+    nan = float("nan")
     for (lang, metric), g in deltas.groupby(["lang", "metric"], sort=False):
         d, e = g.delta.to_numpy(float), eps[metric]
         ch = g[~g.identical].delta.to_numpy(float)
-        dg = 2 if metric == "chrfpp" else 4
-        pct = lambda x, m: round(100 * float(np.mean(m)), 2) if len(x) else float("nan")
+        pct = lambda x, m: 100 * float(np.mean(m)) if len(x) else nan
         lo, hi = _mean_ci(d, None if g.group.isna().any() else g.group.tolist(), n, seed)
         q1, med, q3 = np.percentile(d, [25, 50, 75])
-        r = {"lang": lang, "metric": metric, "n": len(d), "identical_%": round(100 * float(g.identical.mean()), 2),
-             "n_changed": len(ch), "mean": round(float(d.mean()), dg), "ci95_low": round(lo, dg), "ci95_high": round(hi, dg),
-             "median": round(float(med), dg), "std": round(float(d.std(ddof=1)), dg) if len(d) > 1 else float("nan"),
-             "iqr": round(float(q3 - q1), dg),
+        r = {"lang": lang, "metric": metric, "n": len(d), "identical_%": 100 * float(g.identical.mean()),
+             "n_changed": len(ch), "mean": float(d.mean()), "ci95_low": lo, "ci95_high": hi,
+             "median": float(med), "std": float(d.std(ddof=1)) if len(d) > 1 else nan, "iqr": float(q3 - q1),
              "improved_%": pct(d, d >= e), "worse_%": pct(d, d <= -e), "unchanged_%": pct(d, np.abs(d) < e),
-             "median_changed": round(float(np.median(ch)), dg) if len(ch) else float("nan"),
+             "median_changed": float(np.median(ch)) if len(ch) else nan,
              "improved_changed_%": pct(ch, ch >= e), "worse_changed_%": pct(ch, ch <= -e),
              "unchanged_changed_%": pct(ch, np.abs(ch) < e)}
-        c = delta_concentration(d, worst, trim)
-        r |= {"worst_k": c["worst_k"], "trimmed_mean": round(c["trimmed_mean"], dg),
-              "mean_without_worst": round(c["mean_without_worst"], dg),
-              "worst_share_of_loss": round(c["worst_share_of_loss"], 3),
-              "worst_share_if_uniform": round(c["worst_share_if_uniform"], 3)}
+        r |= delta_concentration(d, worst, trim)
         r["verdict"] = delta_verdict(r, e, share)
         rows.append(r)
     return pd.DataFrame(rows)
@@ -4574,6 +4575,107 @@ def worst_tag_counts(worst, by=("dataset", "A", "B", "lang")):
     return pd.DataFrame(rows)
 
 
+def delta_appendix_latex(summary, metric, pairs=(("m1_mix", "zs_2b"), ("nllb600_ft", "nllb600_zs")),
+                         datasets=("afridoc", "tico19", "flores200"), langs=LANGS, digits=None, caption=None,
+                         label=None):
+    """
+    Appendix table* (booktabs) from delta_summary rows (with dataset, A, B columns) for one metric: one block per pair,
+    rows = dataset x language. Columns: mean delta [95% CI], median delta (changed only), % worse / % better (changed
+    only), mean delta without the worst 5%, worst-5% share of the loss (share if spread evenly), verdict.
+    Rounds once here (digits: 4 for COMET metrics, 2 for chrF++ unless given).
+    """
+    digits = digits if digits is not None else (2 if metric == "chrfpp" else 4)
+    name = METRIC_LABELS.get(metric, metric)
+    num = lambda x: "--" if x != x else _tex_num(x, digits, signed=True)
+    pc = lambda x: "--" if x != x else f"{x:.1f}"
+    share = lambda x: "--" if x != x else f"{100 * x:.0f}\\%"
+    S = summary[summary.metric == metric]
+    caption = caption or (
+        f"Per-sentence {name} differences, fine-tuned minus its own zero-shot base"
+        + (" (sentence-level chrF++, averaged over sentences; not the corpus chrF++ difference of the main table)"
+           if metric == "chrfpp" else "")
+        + ". Mean with a 95\\% interval from a bootstrap over documents (FLORES-200: articles); median, \\% worse and "
+        f"\\% better over changed sentences only (outputs not identical after whitespace normalisation), "
+        f"|$\\Delta$| $<$ {DELTA_EPS[metric]} counted as unchanged; mean without the worst 5\\% of sentences; share of "
+        "the total negative difference carried by the worst 5\\% (in brackets: the share if the loss were spread evenly "
+        "over the sentences that got worse). Verdict (fixed before the analysis): concentrated = worst 5\\% carry "
+        "$\\geq$50\\% of the loss and the changed-only median is within the unchanged band; broad = changed-only median "
+        "below the band and more changed sentences worse than better; mixed = otherwise.")
+    label = label or f"tab:ft-deltas-{metric.replace('_', '-')}"
+    ncol = 8
+    out = ["\\begin{table*}[t]", "\\centering", "\\footnotesize", "\\setlength{\\tabcolsep}{4pt}",
+           "\\begin{tabular}{llrrrrrl}", "\\toprule",
+           " & & Mean $\\Delta$ [95\\% CI] & Median $\\Delta$ & \\% worse / better & Mean $\\Delta$ w/o & "
+           "Worst-5\\% share & Verdict \\\\",
+           " & & & (changed) & (changed) & worst 5\\% & (even spread) & \\\\"]
+    for a, b in pairs:
+        P = S[(S.A == a) & (S.B == b)]
+        if P.empty:
+            continue
+        out += ["\\midrule", f"\\multicolumn{{{ncol}}}{{l}}{{\\textbf{{{FT_SYSTEM_LABELS.get(a, a)} $-$ "
+                             f"{FT_SYSTEM_LABELS.get(b, b)}}}}} \\\\", "\\midrule"]
+        first = True
+        for ds in datasets:
+            D = P[P.dataset == ds].set_index("lang")
+            ls = [l for l in langs if l in D.index]
+            if not ls:
+                continue
+            if not first:
+                out.append(f"\\cmidrule(lr){{1-{ncol}}}")
+            first = False
+            for i, l in enumerate(ls):
+                r = D.loc[l]
+                out.append(" & ".join([
+                    FT_DATASET_LABELS.get(ds, ds) if i == 0 else "", l,
+                    f"{num(r['mean'])} [{num(r.ci95_low)}, {num(r.ci95_high)}]", num(r.median_changed),
+                    f"{pc(r['worse_changed_%'])} / {pc(r['improved_changed_%'])}", num(r.mean_without_worst),
+                    f"{share(r.worst_share_of_loss)} ({share(r.worst_share_if_uniform)})", r.verdict]) + " \\\\")
+    out += ["\\bottomrule", "\\end{tabular}", f"\\caption{{{caption}}}", f"\\label{{{label}}}", "\\end{table*}"]
+    return "\n".join(out)
+
+
+def reference_qe_scores(units_ds, langs=LANGS, cache_path=None, model=SSA_COMET_QE, **kw):
+    """
+    SSA-COMET-QE of the references themselves (English source + reference scored as the translation), per sentence:
+    rows in the details format [{lang, row_id, ssa_comet_qe}] (empty references skipped). Needs the COMET env / GPU;
+    cached like comet_for_system (key: model, ids and texts).
+    """
+    outs = [{"id": f"ref-{i}-en-{l}", "row_id": i, "trg": l, "hypothesis": units_ds[i][l]}
+            for l in langs for i in range(len(units_ds)) if units_ds[i][l]]
+    res = comet_for_system(outs, units_ds, langs, models={"ssa_comet_qe": model}, cache_path=cache_path,
+                           dataset="reference", **kw)
+    rows = []
+    for l in langs:
+        o = sorted([x for x in outs if x["trg"] == l], key=lambda x: x["row_id"])
+        rows += [{"lang": l, "row_id": x["row_id"], "ssa_comet_qe": float(v)}
+                 for x, v in zip(o, res[l]["ssa_comet_qe"]["segments"])]
+    return rows
+
+
+def reference_qe_table(ref_rows, details, doc_of, pairs=FT_PAIRS, langs=LANGS, n=1000, seed=42):
+    """
+    QE level of the references next to the systems (report only): per language and macro 'avg', mean SSA-COMET-QE of
+    the reference and of each system in `details` ({system: details rows}), system - reference with a 95% interval
+    (paired bootstrap over documents, doc_of), and for each (fine-tuned, base) pair the share of the base's distance
+    to the reference that fine-tuning closes: (base - ft) / (base - reference) (1 = fine-tuned at the reference level,
+    negative = moved away). Full precision.
+    """
+    import pandas as pd
+    frames = []
+    for s, det in details.items():
+        t = segment_bootstrap_langs(det, ref_rows, doc_of, "ssa_comet_qe", langs, n, seed, digits=None)
+        frames.append(t.reset_index().rename(columns={"A_ssa_comet_qe": "system_qe", "B_ssa_comet_qe": "reference_qe"})
+                      .assign(system=s)[["lang", "system", "system_qe", "reference_qe", "delta", "ci95_low", "ci95_high",
+                                         "p_two_sided"]])
+    long = pd.concat(frames, ignore_index=True).rename(columns={"delta": "system_minus_reference"})
+    wide = long.pivot_table(index="lang", columns="system", values="system_qe", sort=False)
+    wide.insert(0, "reference", long.groupby("lang", sort=False).reference_qe.first())
+    for a, b in pairs:
+        if a in wide and b in wide:
+            wide[f"gap_closed_{a}"] = (wide[b] - wide[a]) / (wide[b] - wide["reference"])
+    return long, wide.reset_index()
+
+
 def plot_delta_violins(deltas_by, path=None, metric="ssa_comet", langs=LANGS):
     """Violin of per-sentence deltas per language: one panel per (dataset, pair) in deltas_by = {(dataset, pair
     label): sentence_deltas frame}; rows = pairs, columns = datasets, shared y axis, dashed zero line."""
@@ -4607,7 +4709,7 @@ def plot_delta_violins(deltas_by, path=None, metric="ssa_comet", langs=LANGS):
             for s in ("top", "right"):
                 ax.spines[s].set_visible(False)
             if j == 0:
-                ax.set_ylabel(f"per-sentence Δ {metric}\n(fine-tuned − base)", fontsize=8, color="#191919")
+                ax.set_ylabel(f"{METRIC_LABELS.get(metric, metric)} Δ (fine-tuned − base)", fontsize=8, color="#191919")
     fig.tight_layout()
     if path:
         fig.savefig(path, dpi=200, bbox_inches="tight", facecolor="white")

@@ -176,3 +176,40 @@ def test_worst_examples_and_counts():
     assert not {"source", "reference", "hyp_ft", "hyp_base"} & set(pub.columns)
     c = ev.worst_tag_counts(w.assign(dataset="afridoc", A="m1_mix", B="zs_2b")).iloc[0]
     assert c.n == 2 and c.primary_loop_or_limit == 1 and c.primary_lexical_terminology == 1 and c.any_new_with_ft == 0
+
+
+# ----------------------------------------------------------------------------- precision, appendix, reference QE
+def test_full_precision_rounds_once():
+    det_a = [_det("am", i, "x", ssa_comet=0.582454) for i in range(4)]   # TICO TranslatePsy zu
+    det_b = [_det("am", i, "y", ssa_comet=0.5) for i in range(4)]
+    full = ev.segment_bootstrap_langs(det_a, det_b, [0, 0, 1, 1], "ssa_comet", ["am"], n=50, digits=None)
+    assert full.loc["am", "A_ssa_comet"] == pytest.approx(0.582454)
+    assert ev._tex_num(full.loc["am", "A_ssa_comet"], 3) == "0.582"            # one rounding
+    old = ev.segment_bootstrap_langs(det_a, det_b, [0, 0, 1, 1], "ssa_comet", ["am"], n=50)
+    assert old.loc["am", "A_ssa_comet"] == 0.5825                           # default unchanged (4 decimals)
+    assert ev._tex_num(55.845649, 1) == "55.8"
+
+
+def test_delta_appendix_latex():
+    s = pd.concat([
+        ev.delta_summary(_deltas([-0.02] * 15 + [0.01] * 5, identical=[False] * 20), n=50).assign(dataset="tico19", A="m1_mix", B="zs_2b"),
+        ev.delta_summary(_deltas([0.03] * 20, identical=[False] * 20), n=50).assign(dataset="afridoc", A="nllb600_ft", B="nllb600_zs"),
+    ], ignore_index=True)
+    tex = ev.delta_appendix_latex(s, "ssa_comet")
+    assert tex.startswith("\\begin{table*}") and "\\label{tab:ft-deltas-ssa-comet}" in tex
+    assert tex.index("TP-FT (M1) $-$ TranslatePsy") < tex.index("NLLB-FT $-$ NLLB-600M")    # TP block first
+    row = [l for l in tex.splitlines() if l.startswith("TICO-19")][0]
+    assert "$-$0.0125 [" in row and "75.0 / 25.0" in row and "broad" in row and "$-$0.0200" in row
+    assert [l for l in tex.splitlines() if l.startswith("AfriDoc-MT")][0].endswith("no decrease \\\\")
+
+
+def test_reference_qe_table():
+    ref = [{"lang": "am", "row_id": i, "ssa_comet_qe": 0.50} for i in range(4)]
+    det = {"zs_2b": [_det("am", i, "x", ssa_comet_qe=0.60) for i in range(4)],
+           "m1_mix": [_det("am", i, "x", ssa_comet_qe=0.56) for i in range(4)]}
+    long, wide = ev.reference_qe_table(ref, det, [0, 0, 1, 1], pairs=[("m1_mix", "zs_2b")], langs=["am"], n=50)
+    w = wide.set_index("lang")
+    assert w.loc["am", "reference"] == pytest.approx(0.5) and w.loc["am", "zs_2b"] == pytest.approx(0.6)
+    assert w.loc["am", "gap_closed_m1_mix"] == pytest.approx(0.4)          # 0.04 of the 0.10 gap closed
+    l = long.set_index(["system", "lang"])
+    assert l.loc[("m1_mix", "am"), "system_minus_reference"] == pytest.approx(0.06)
