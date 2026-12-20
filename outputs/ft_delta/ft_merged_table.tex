@@ -1,0 +1,46 @@
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llcccccc}
+\toprule
+ & System & am & ha & sw & yo & zu & avg \\
+\midrule
+\multicolumn{8}{l}{\textbf{chrF++}} \\
+\midrule
+AfriDoc-MT & NLLB-600M & 38.8 & 47.4 & 64.5 & 32.6 & 50.7 & 46.8 \\
+ & NLLB-FT & 46.1 (+7.3)$^\dagger$ & 52.0 (+4.6)$^\dagger$ & 74.4 (+9.9)$^\dagger$ & 49.5 (+17.0)$^\dagger$ & 57.9 (+7.2)$^\dagger$ & 56.0 (+9.2)$^\dagger$ \\
+ & TranslatePsy & 45.0 & 52.7 & 71.6 & 37.7 & 55.4 & 52.5 \\
+ & TP-FT (M1) & 47.3 (+2.2)$^\dagger$ & 52.8 (+0.1) & 76.7 (+5.1)$^\dagger$ & 51.6 (+13.9)$^\dagger$ & 59.4 (+4.0)$^\dagger$ & 57.5 (+5.1)$^\dagger$ \\
+\cmidrule(lr){1-8}
+TICO-19 & NLLB-600M & 31.5 & 49.8 & 55.9 & -- & 49.9 & 46.8 \\
+ & NLLB-FT & 32.8 (+1.4)$^\dagger$ & 49.6 ($-$0.2) & 58.2 (+2.4)$^\dagger$ & -- & 51.9 (+2.0)$^\dagger$ & 48.1 (+1.4)$^\dagger$ \\
+ & TranslatePsy & 34.1 & 53.4 & 60.1 & -- & 53.9 & 50.4 \\
+ & TP-FT (M1) & 33.1 ($-$0.9) & 50.9 ($-$2.5)$^\dagger$ & 59.6 ($-$0.5) & -- & 53.4 ($-$0.6) & 49.2 ($-$1.1)$^\dagger$ \\
+\cmidrule(lr){1-8}
+FLORES-200 & NLLB-600M & 34.8 & 47.2 & 55.9 & 26.1 & 48.9 & 42.6 \\
+ & NLLB-FT & 39.3 (+4.5)$^\dagger$ & 50.3 (+3.1)$^\dagger$ & 60.6 (+4.6)$^\dagger$ & 30.1 (+4.1)$^\dagger$ & 52.2 (+3.3)$^\dagger$ & 46.5 (+3.9)$^\dagger$ \\
+ & TranslatePsy & 38.7 & 53.4 & 61.8 & 30.3 & 54.7 & 47.8 \\
+ & TP-FT (M1) & 41.7 (+3.0)$^\dagger$ & 52.2 ($-$1.2)$^\dagger$ & 63.2 (+1.4)$^\dagger$ & 33.0 (+2.7)$^\dagger$ & 54.4 ($-$0.3) & 48.9 (+1.1)$^\dagger$ \\
+\midrule
+\multicolumn{8}{l}{\textbf{SSA-COMET}} \\
+\midrule
+AfriDoc-MT & NLLB-600M & 0.539 & 0.489 & 0.647 & 0.507 & 0.550 & 0.546 \\
+ & NLLB-FT & 0.568 (+0.029)$^\dagger$ & 0.530 (+0.041)$^\dagger$ & 0.675 (+0.028)$^\dagger$ & 0.580 (+0.072)$^\dagger$ & 0.569 (+0.019)$^\dagger$ & 0.584 (+0.038)$^\dagger$ \\
+ & TranslatePsy & 0.615 & 0.557 & 0.694 & 0.594 & 0.588 & 0.610 \\
+ & TP-FT (M1) & 0.595 ($-$0.020)$^\dagger$ & 0.554 ($-$0.002) & 0.692 ($-$0.003) & 0.602 (+0.009)$^\dagger$ & 0.579 ($-$0.009)$^\dagger$ & 0.605 ($-$0.005)$^\dagger$ \\
+\cmidrule(lr){1-8}
+TICO-19 & NLLB-600M & 0.507 & 0.500 & 0.629 & -- & 0.548 & 0.546 \\
+ & NLLB-FT & 0.531 (+0.024)$^\dagger$ & 0.522 (+0.021)$^\dagger$ & 0.631 (+0.003) & -- & 0.554 (+0.005)$^\dagger$ & 0.560 (+0.013)$^\dagger$ \\
+ & TranslatePsy & 0.588 & 0.553 & 0.673 & -- & 0.583 & 0.599 \\
+ & TP-FT (M1) & 0.556 ($-$0.031)$^\dagger$ & 0.550 ($-$0.002) & 0.651 ($-$0.022)$^\dagger$ & -- & 0.567 ($-$0.016)$^\dagger$ & 0.581 ($-$0.018)$^\dagger$ \\
+\cmidrule(lr){1-8}
+FLORES-200 & NLLB-600M & 0.499 & 0.491 & 0.627 & 0.544 & 0.539 & 0.540 \\
+ & NLLB-FT & 0.541 (+0.042)$^\dagger$ & 0.513 (+0.022)$^\dagger$ & 0.642 (+0.015)$^\dagger$ & 0.561 (+0.017)$^\dagger$ & 0.549 (+0.010)$^\dagger$ & 0.561 (+0.021)$^\dagger$ \\
+ & TranslatePsy & 0.603 & 0.560 & 0.684 & 0.614 & 0.584 & 0.609 \\
+ & TP-FT (M1) & 0.580 ($-$0.023)$^\dagger$ & 0.554 ($-$0.006)$^\dagger$ & 0.671 ($-$0.013)$^\dagger$ & 0.606 ($-$0.009)$^\dagger$ & 0.570 ($-$0.014)$^\dagger$ & 0.596 ($-$0.013)$^\dagger$ \\
+\bottomrule
+\end{tabular}
+\caption{chrF++ (top) and reference-based SSA-COMET (bottom) of the zero-shot systems and their fine-tuned versions. Fine-tuned rows: score (difference from its own zero-shot base); $^\dagger$ = significant at $p<0.05$, two-sided paired bootstrap (1,000 resamples of documents; FLORES-200: articles), Holm-corrected within each dataset and metric. avg = macro average over the dataset's languages; -- = language not in the test set. TranslatePsy's training data was filtered with SSA-COMET-family metrics and FLORES-200 was its development benchmark.}
+\label{tab:finetune}
+\end{table*}

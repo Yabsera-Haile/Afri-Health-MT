@@ -1,0 +1,60 @@
+{
+ "analysis": "fine-tuning deltas (merged table A, broad-or-concentrated B)",
+ "generation": false,
+ "new_scoring": false,
+ "pairs": [
+  [
+   "nllb600_ft",
+   "nllb600_zs"
+  ],
+  [
+   "m1_mix",
+   "zs_2b"
+  ]
+ ],
+ "bootstrap": {
+  "n": 1000,
+  "seed": 42,
+  "two_sided": true,
+  "holm": "per dataset x metric",
+  "resampling": {
+   "afridoc": "documents (61)",
+   "tico19": "documents (19)",
+   "flores200": "articles (281)"
+  }
+ },
+ "unchanged_band": {
+  "ssa_comet": 0.005,
+  "ssa_comet_qe": 0.005,
+  "chrfpp": 0.5
+ },
+ "worst_share": 0.05,
+ "trim_each_tail": 0.05,
+ "verdict_share": 0.5,
+ "verdict_on": "changed sentences (outputs not identical after whitespace normalisation)",
+ "tags": [
+  "loop_or_limit",
+  "truncation",
+  "wrong_language",
+  "number_change",
+  "untranslated_english",
+  "lexical_terminology"
+ ],
+ "short_ratio": 0.6,
+ "min_english_words": 3,
+ "details_files": {
+  "afridoc/nllb600_zs": "drive:healthmt/outputs/nllb600_zs_sent_details.jsonl",
+  "afridoc/nllb600_ft": "drive:healthmt/outputs/nllb600_ft_sent_details.jsonl",
+  "afridoc/zs_2b": "drive:healthmt/outputs/zs_2b_sent_details.jsonl",
+  "afridoc/m1_mix": "drive:healthmt/outputs/m1_mix_sent_details.jsonl",
+  "tico19/nllb600_zs": "drive:healthmt/outputs/tico19/nllb600_zs_sent_details.jsonl",
+  "tico19/nllb600_ft": "drive:healthmt/outputs/tico19/nllb600_ft_sent_details.jsonl",
+  "tico19/zs_2b": "drive:healthmt/outputs/tico19/zs_2b_sent_details.jsonl",
+  "tico19/m1_mix": "drive:healthmt/outputs/tico19/m1_mix_sent_details.jsonl",
+  "flores200/nllb600_zs": "drive:healthmt/outputs/flores200/nllb600_zs_sent_details.jsonl",
+  "flores200/nllb600_ft": "drive:healthmt/outputs/flores200/nllb600_ft_sent_details.jsonl",
+  "flores200/zs_2b": "drive:healthmt/outputs/flores200/zs_2b_sent_details.jsonl",
+  "flores200/m1_mix": "drive:healthmt/outputs/flores200/m1_mix_sent_details.jsonl"
+ },
+ "minutes": 7.7
+}

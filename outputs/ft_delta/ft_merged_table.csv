@@ -1,0 +1,189 @@
+dataset,metric,lang,system,fine_tuned,score,base,base_score,delta,ci95_low,ci95_high,p_two_sided,p_holm,significant,resampling
+afridoc,chrfpp,am,nllb600_zs,False,38.78,,,,,,,,,
+afridoc,chrfpp,am,nllb600_ft,True,46.07,nllb600_zs,38.78,7.28,6.69,8.03,0.0,0.0,True,documents (61)
+afridoc,chrfpp,am,zs_2b,False,45.05,,,,,,,,,
+afridoc,chrfpp,am,m1_mix,True,47.27,zs_2b,45.05,2.23,1.61,2.88,0.0,0.0,True,documents (61)
+afridoc,chrfpp,ha,nllb600_zs,False,47.35,,,,,,,,,
+afridoc,chrfpp,ha,nllb600_ft,True,51.98,nllb600_zs,47.35,4.62,3.91,5.42,0.0,0.0,True,documents (61)
+afridoc,chrfpp,ha,zs_2b,False,52.66,,,,,,,,,
+afridoc,chrfpp,ha,m1_mix,True,52.77,zs_2b,52.66,0.11,-0.43,0.71,0.698,0.698,False,documents (61)
+afridoc,chrfpp,sw,nllb600_zs,False,64.51,,,,,,,,,
+afridoc,chrfpp,sw,nllb600_ft,True,74.4,nllb600_zs,64.51,9.89,9.23,10.7,0.0,0.0,True,documents (61)
+afridoc,chrfpp,sw,zs_2b,False,71.56,,,,,,,,,
+afridoc,chrfpp,sw,m1_mix,True,76.67,zs_2b,71.56,5.11,4.58,5.73,0.0,0.0,True,documents (61)
+afridoc,chrfpp,yo,nllb600_zs,False,32.59,,,,,,,,,
+afridoc,chrfpp,yo,nllb600_ft,True,49.55,nllb600_zs,32.59,16.97,15.9,18.18,0.0,0.0,True,documents (61)
+afridoc,chrfpp,yo,zs_2b,False,37.66,,,,,,,,,
+afridoc,chrfpp,yo,m1_mix,True,51.59,zs_2b,37.66,13.93,13.01,14.89,0.0,0.0,True,documents (61)
+afridoc,chrfpp,zu,nllb600_zs,False,50.69,,,,,,,,,
+afridoc,chrfpp,zu,nllb600_ft,True,57.88,nllb600_zs,50.69,7.18,6.52,7.91,0.0,0.0,True,documents (61)
+afridoc,chrfpp,zu,zs_2b,False,55.43,,,,,,,,,
+afridoc,chrfpp,zu,m1_mix,True,59.4,zs_2b,55.43,3.97,3.49,4.51,0.0,0.0,True,documents (61)
+afridoc,chrfpp,avg,nllb600_zs,False,46.79,,,,,,,,,
+afridoc,chrfpp,avg,nllb600_ft,True,55.97,nllb600_zs,46.79,9.19,8.72,9.77,0.0,0.0,True,documents (61)
+afridoc,chrfpp,avg,zs_2b,False,52.47,,,,,,,,,
+afridoc,chrfpp,avg,m1_mix,True,57.54,zs_2b,52.47,5.07,4.77,5.4,0.0,0.0,True,documents (61)
+afridoc,chrfpp,avg4,nllb600_zs,False,50.33,,,,,,,,,
+afridoc,chrfpp,avg4,nllb600_ft,True,57.58,nllb600_zs,50.33,7.25,6.78,7.77,0.0,0.0,True,documents (61)
+afridoc,chrfpp,avg4,zs_2b,False,56.17,,,,,,,,,
+afridoc,chrfpp,avg4,m1_mix,True,59.03,zs_2b,56.17,2.85,2.54,3.22,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,am,nllb600_zs,False,0.539,,,,,,,,,
+afridoc,ssa_comet,am,nllb600_ft,True,0.5678,nllb600_zs,0.539,0.0288,0.0236,0.0347,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,am,zs_2b,False,0.6148,,,,,,,,,
+afridoc,ssa_comet,am,m1_mix,True,0.5946,zs_2b,0.6148,-0.0201,-0.0242,-0.0162,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,ha,nllb600_zs,False,0.4893,,,,,,,,,
+afridoc,ssa_comet,ha,nllb600_ft,True,0.5301,nllb600_zs,0.4893,0.0408,0.0338,0.0487,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,ha,zs_2b,False,0.5569,,,,,,,,,
+afridoc,ssa_comet,ha,m1_mix,True,0.5545,zs_2b,0.5569,-0.0023,-0.0068,0.0019,0.284,0.284,False,documents (61)
+afridoc,ssa_comet,sw,nllb600_zs,False,0.6467,,,,,,,,,
+afridoc,ssa_comet,sw,nllb600_ft,True,0.6752,nllb600_zs,0.6467,0.0284,0.0235,0.0337,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,sw,zs_2b,False,0.6944,,,,,,,,,
+afridoc,ssa_comet,sw,m1_mix,True,0.6917,zs_2b,0.6944,-0.0027,-0.0055,-0.0001,0.05,0.1,False,documents (61)
+afridoc,ssa_comet,yo,nllb600_zs,False,0.5075,,,,,,,,,
+afridoc,ssa_comet,yo,nllb600_ft,True,0.5796,nllb600_zs,0.5075,0.072,0.0625,0.0821,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,yo,zs_2b,False,0.5936,,,,,,,,,
+afridoc,ssa_comet,yo,m1_mix,True,0.6022,zs_2b,0.5936,0.0087,0.0042,0.0131,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,zu,nllb600_zs,False,0.5501,,,,,,,,,
+afridoc,ssa_comet,zu,nllb600_ft,True,0.5694,nllb600_zs,0.5501,0.0193,0.0156,0.0236,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,zu,zs_2b,False,0.5883,,,,,,,,,
+afridoc,ssa_comet,zu,m1_mix,True,0.5792,zs_2b,0.5883,-0.0091,-0.0113,-0.007,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,avg,nllb600_zs,False,0.5465,,,,,,,,,
+afridoc,ssa_comet,avg,nllb600_ft,True,0.5844,nllb600_zs,0.5465,0.0379,0.0342,0.0424,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,avg,zs_2b,False,0.6096,,,,,,,,,
+afridoc,ssa_comet,avg,m1_mix,True,0.6045,zs_2b,0.6096,-0.0051,-0.0069,-0.0034,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,avg4,nllb600_zs,False,0.5563,,,,,,,,,
+afridoc,ssa_comet,avg4,nllb600_ft,True,0.5856,nllb600_zs,0.5563,0.0293,0.0255,0.034,0.0,0.0,True,documents (61)
+afridoc,ssa_comet,avg4,zs_2b,False,0.6136,,,,,,,,,
+afridoc,ssa_comet,avg4,m1_mix,True,0.605,zs_2b,0.6136,-0.0086,-0.0104,-0.0068,0.0,0.0,True,documents (61)
+afridoc,d_chrf,am,nllb600_zs,False,48.69,,,,,,,,,
+afridoc,d_chrf,am,nllb600_ft,True,54.57,nllb600_zs,48.69,5.88,5.29,6.53,0.0,0.0,True,documents (61)
+afridoc,d_chrf,am,zs_2b,False,54.54,,,,,,,,,
+afridoc,d_chrf,am,m1_mix,True,55.8,zs_2b,54.54,1.26,0.72,1.79,0.0,0.0,True,documents (61)
+afridoc,d_chrf,ha,nllb600_zs,False,63.05,,,,,,,,,
+afridoc,d_chrf,ha,nllb600_ft,True,67.11,nllb600_zs,63.05,4.05,3.3,4.86,0.0,0.0,True,documents (61)
+afridoc,d_chrf,ha,zs_2b,False,67.07,,,,,,,,,
+afridoc,d_chrf,ha,m1_mix,True,67.57,zs_2b,67.07,0.5,0.01,1.04,0.042,0.042,True,documents (61)
+afridoc,d_chrf,sw,nllb600_zs,False,74.48,,,,,,,,,
+afridoc,d_chrf,sw,nllb600_ft,True,81.25,nllb600_zs,74.48,6.78,6.26,7.39,0.0,0.0,True,documents (61)
+afridoc,d_chrf,sw,zs_2b,False,79.67,,,,,,,,,
+afridoc,d_chrf,sw,m1_mix,True,83.05,zs_2b,79.67,3.38,2.92,3.86,0.0,0.0,True,documents (61)
+afridoc,d_chrf,yo,nllb600_zs,False,46.38,,,,,,,,,
+afridoc,d_chrf,yo,nllb600_ft,True,59.93,nllb600_zs,46.38,13.55,12.47,14.7,0.0,0.0,True,documents (61)
+afridoc,d_chrf,yo,zs_2b,False,50.56,,,,,,,,,
+afridoc,d_chrf,yo,m1_mix,True,61.65,zs_2b,50.56,11.09,10.29,11.97,0.0,0.0,True,documents (61)
+afridoc,d_chrf,zu,nllb600_zs,False,68.38,,,,,,,,,
+afridoc,d_chrf,zu,nllb600_ft,True,73.28,nllb600_zs,68.38,4.91,4.4,5.42,0.0,0.0,True,documents (61)
+afridoc,d_chrf,zu,zs_2b,False,71.58,,,,,,,,,
+afridoc,d_chrf,zu,m1_mix,True,74.36,zs_2b,71.58,2.77,2.43,3.13,0.0,0.0,True,documents (61)
+afridoc,d_chrf,avg,nllb600_zs,False,60.2,,,,,,,,,
+afridoc,d_chrf,avg,nllb600_ft,True,67.23,nllb600_zs,60.2,7.03,6.64,7.5,0.0,0.0,True,documents (61)
+afridoc,d_chrf,avg,zs_2b,False,64.68,,,,,,,,,
+afridoc,d_chrf,avg,m1_mix,True,68.49,zs_2b,64.68,3.8,3.54,4.08,0.0,0.0,True,documents (61)
+afridoc,d_chrf,avg4,nllb600_zs,False,63.65,,,,,,,,,
+afridoc,d_chrf,avg4,nllb600_ft,True,69.05,nllb600_zs,63.65,5.4,5.02,5.82,0.0,0.0,True,documents (61)
+afridoc,d_chrf,avg4,zs_2b,False,68.22,,,,,,,,,
+afridoc,d_chrf,avg4,m1_mix,True,70.19,zs_2b,68.22,1.98,1.73,2.25,0.0,0.0,True,documents (61)
+tico19,chrfpp,am,nllb600_zs,False,31.46,,,,,,,,,
+tico19,chrfpp,am,nllb600_ft,True,32.83,nllb600_zs,31.46,1.38,0.38,2.21,0.006,0.03,True,documents (19)
+tico19,chrfpp,am,zs_2b,False,34.08,,,,,,,,,
+tico19,chrfpp,am,m1_mix,True,33.13,zs_2b,34.08,-0.95,-2.03,-0.04,0.034,0.072,False,documents (19)
+tico19,chrfpp,ha,nllb600_zs,False,49.82,,,,,,,,,
+tico19,chrfpp,ha,nllb600_ft,True,49.65,nllb600_zs,49.82,-0.17,-1.06,0.54,0.686,0.686,False,documents (19)
+tico19,chrfpp,ha,zs_2b,False,53.4,,,,,,,,,
+tico19,chrfpp,ha,m1_mix,True,50.87,zs_2b,53.4,-2.52,-3.14,-1.91,0.0,0.0,True,documents (19)
+tico19,chrfpp,sw,nllb600_zs,False,55.85,,,,,,,,,
+tico19,chrfpp,sw,nllb600_ft,True,58.21,nllb600_zs,55.85,2.37,1.91,2.8,0.0,0.0,True,documents (19)
+tico19,chrfpp,sw,zs_2b,False,60.1,,,,,,,,,
+tico19,chrfpp,sw,m1_mix,True,59.62,zs_2b,60.1,-0.48,-0.99,-0.07,0.018,0.072,False,documents (19)
+tico19,chrfpp,zu,nllb600_zs,False,49.89,,,,,,,,,
+tico19,chrfpp,zu,nllb600_ft,True,51.87,nllb600_zs,49.89,1.98,1.57,2.44,0.0,0.0,True,documents (19)
+tico19,chrfpp,zu,zs_2b,False,53.94,,,,,,,,,
+tico19,chrfpp,zu,m1_mix,True,53.37,zs_2b,53.94,-0.57,-1.15,-0.08,0.02,0.072,False,documents (19)
+tico19,chrfpp,avg,nllb600_zs,False,46.75,,,,,,,,,
+tico19,chrfpp,avg,nllb600_ft,True,48.14,nllb600_zs,46.75,1.39,0.88,1.89,0.0,0.0,True,documents (19)
+tico19,chrfpp,avg,zs_2b,False,50.38,,,,,,,,,
+tico19,chrfpp,avg,m1_mix,True,49.25,zs_2b,50.38,-1.13,-1.57,-0.72,0.0,0.0,True,documents (19)
+tico19,chrfpp,avg4,nllb600_zs,False,46.75,,,,,,,,,
+tico19,chrfpp,avg4,nllb600_ft,True,48.14,nllb600_zs,46.75,1.39,0.88,1.89,0.0,0.0,True,documents (19)
+tico19,chrfpp,avg4,zs_2b,False,50.38,,,,,,,,,
+tico19,chrfpp,avg4,m1_mix,True,49.25,zs_2b,50.38,-1.13,-1.57,-0.72,0.0,0.0,True,documents (19)
+tico19,ssa_comet,am,nllb600_zs,False,0.5072,,,,,,,,,
+tico19,ssa_comet,am,nllb600_ft,True,0.5314,nllb600_zs,0.5072,0.0242,0.0194,0.029,0.0,0.0,True,documents (19)
+tico19,ssa_comet,am,zs_2b,False,0.5877,,,,,,,,,
+tico19,ssa_comet,am,m1_mix,True,0.5563,zs_2b,0.5877,-0.0314,-0.0371,-0.0236,0.0,0.0,True,documents (19)
+tico19,ssa_comet,ha,nllb600_zs,False,0.5005,,,,,,,,,
+tico19,ssa_comet,ha,nllb600_ft,True,0.522,nllb600_zs,0.5005,0.0215,0.0148,0.0282,0.0,0.0,True,documents (19)
+tico19,ssa_comet,ha,zs_2b,False,0.5526,,,,,,,,,
+tico19,ssa_comet,ha,m1_mix,True,0.5502,zs_2b,0.5526,-0.0024,-0.0056,0.0008,0.142,0.284,False,documents (19)
+tico19,ssa_comet,sw,nllb600_zs,False,0.6287,,,,,,,,,
+tico19,ssa_comet,sw,nllb600_ft,True,0.6315,nllb600_zs,0.6287,0.0028,-0.0008,0.0075,0.15,0.284,False,documents (19)
+tico19,ssa_comet,sw,zs_2b,False,0.6726,,,,,,,,,
+tico19,ssa_comet,sw,m1_mix,True,0.651,zs_2b,0.6726,-0.0216,-0.0257,-0.0176,0.0,0.0,True,documents (19)
+tico19,ssa_comet,zu,nllb600_zs,False,0.5485,,,,,,,,,
+tico19,ssa_comet,zu,nllb600_ft,True,0.5536,nllb600_zs,0.5485,0.0051,0.0015,0.0076,0.012,0.036,True,documents (19)
+tico19,ssa_comet,zu,zs_2b,False,0.5825,,,,,,,,,
+tico19,ssa_comet,zu,m1_mix,True,0.5667,zs_2b,0.5825,-0.0158,-0.0184,-0.0124,0.0,0.0,True,documents (19)
+tico19,ssa_comet,avg,nllb600_zs,False,0.5462,,,,,,,,,
+tico19,ssa_comet,avg,nllb600_ft,True,0.5596,nllb600_zs,0.5462,0.0134,0.0106,0.016,0.0,0.0,True,documents (19)
+tico19,ssa_comet,avg,zs_2b,False,0.5989,,,,,,,,,
+tico19,ssa_comet,avg,m1_mix,True,0.5811,zs_2b,0.5989,-0.0178,-0.0202,-0.0151,0.0,0.0,True,documents (19)
+tico19,ssa_comet,avg4,nllb600_zs,False,0.5462,,,,,,,,,
+tico19,ssa_comet,avg4,nllb600_ft,True,0.5596,nllb600_zs,0.5462,0.0134,0.0106,0.016,0.0,0.0,True,documents (19)
+tico19,ssa_comet,avg4,zs_2b,False,0.5989,,,,,,,,,
+tico19,ssa_comet,avg4,m1_mix,True,0.5811,zs_2b,0.5989,-0.0178,-0.0202,-0.0151,0.0,0.0,True,documents (19)
+flores200,chrfpp,am,nllb600_zs,False,34.83,,,,,,,,,
+flores200,chrfpp,am,nllb600_ft,True,39.3,nllb600_zs,34.83,4.47,3.67,5.16,0.0,0.0,True,articles (281)
+flores200,chrfpp,am,zs_2b,False,38.7,,,,,,,,,
+flores200,chrfpp,am,m1_mix,True,41.73,zs_2b,38.7,3.03,2.46,3.66,0.0,0.0,True,articles (281)
+flores200,chrfpp,ha,nllb600_zs,False,47.17,,,,,,,,,
+flores200,chrfpp,ha,nllb600_ft,True,50.29,nllb600_zs,47.17,3.12,2.25,3.98,0.0,0.0,True,articles (281)
+flores200,chrfpp,ha,zs_2b,False,53.37,,,,,,,,,
+flores200,chrfpp,ha,m1_mix,True,52.2,zs_2b,53.37,-1.17,-1.63,-0.71,0.0,0.0,True,articles (281)
+flores200,chrfpp,sw,nllb600_zs,False,55.94,,,,,,,,,
+flores200,chrfpp,sw,nllb600_ft,True,60.57,nllb600_zs,55.94,4.63,3.9,5.39,0.0,0.0,True,articles (281)
+flores200,chrfpp,sw,zs_2b,False,61.83,,,,,,,,,
+flores200,chrfpp,sw,m1_mix,True,63.22,zs_2b,61.83,1.39,0.84,1.92,0.0,0.0,True,articles (281)
+flores200,chrfpp,yo,nllb600_zs,False,26.07,,,,,,,,,
+flores200,chrfpp,yo,nllb600_ft,True,30.15,nllb600_zs,26.07,4.08,3.39,4.8,0.0,0.0,True,articles (281)
+flores200,chrfpp,yo,zs_2b,False,30.32,,,,,,,,,
+flores200,chrfpp,yo,m1_mix,True,33.0,zs_2b,30.32,2.67,2.14,3.23,0.0,0.0,True,articles (281)
+flores200,chrfpp,zu,nllb600_zs,False,48.88,,,,,,,,,
+flores200,chrfpp,zu,nllb600_ft,True,52.2,nllb600_zs,48.88,3.32,2.79,3.85,0.0,0.0,True,articles (281)
+flores200,chrfpp,zu,zs_2b,False,54.67,,,,,,,,,
+flores200,chrfpp,zu,m1_mix,True,54.35,zs_2b,54.67,-0.32,-0.71,0.07,0.128,0.128,False,articles (281)
+flores200,chrfpp,avg,nllb600_zs,False,42.58,,,,,,,,,
+flores200,chrfpp,avg,nllb600_ft,True,46.5,nllb600_zs,42.58,3.92,3.52,4.28,0.0,0.0,True,articles (281)
+flores200,chrfpp,avg,zs_2b,False,47.78,,,,,,,,,
+flores200,chrfpp,avg,m1_mix,True,48.9,zs_2b,47.78,1.12,0.86,1.35,0.0,0.0,True,articles (281)
+flores200,chrfpp,avg4,nllb600_zs,False,46.71,,,,,,,,,
+flores200,chrfpp,avg4,nllb600_ft,True,50.59,nllb600_zs,46.71,3.88,3.46,4.3,0.0,0.0,True,articles (281)
+flores200,chrfpp,avg4,zs_2b,False,52.14,,,,,,,,,
+flores200,chrfpp,avg4,m1_mix,True,52.88,zs_2b,52.14,0.73,0.44,1.0,0.0,0.0,True,articles (281)
+flores200,ssa_comet,am,nllb600_zs,False,0.499,,,,,,,,,
+flores200,ssa_comet,am,nllb600_ft,True,0.541,nllb600_zs,0.499,0.0419,0.0337,0.05,0.0,0.0,True,articles (281)
+flores200,ssa_comet,am,zs_2b,False,0.603,,,,,,,,,
+flores200,ssa_comet,am,m1_mix,True,0.5798,zs_2b,0.603,-0.0232,-0.0274,-0.0194,0.0,0.0,True,articles (281)
+flores200,ssa_comet,ha,nllb600_zs,False,0.4913,,,,,,,,,
+flores200,ssa_comet,ha,nllb600_ft,True,0.5133,nllb600_zs,0.4913,0.0219,0.0152,0.0281,0.0,0.0,True,articles (281)
+flores200,ssa_comet,ha,zs_2b,False,0.5599,,,,,,,,,
+flores200,ssa_comet,ha,m1_mix,True,0.5537,zs_2b,0.5599,-0.0062,-0.01,-0.0026,0.0,0.0,True,articles (281)
+flores200,ssa_comet,sw,nllb600_zs,False,0.6268,,,,,,,,,
+flores200,ssa_comet,sw,nllb600_ft,True,0.642,nllb600_zs,0.6268,0.0152,0.0105,0.0198,0.0,0.0,True,articles (281)
+flores200,ssa_comet,sw,zs_2b,False,0.6841,,,,,,,,,
+flores200,ssa_comet,sw,m1_mix,True,0.6715,zs_2b,0.6841,-0.0126,-0.0154,-0.01,0.0,0.0,True,articles (281)
+flores200,ssa_comet,yo,nllb600_zs,False,0.5437,,,,,,,,,
+flores200,ssa_comet,yo,nllb600_ft,True,0.5608,nllb600_zs,0.5437,0.0171,0.0084,0.0257,0.0,0.0,True,articles (281)
+flores200,ssa_comet,yo,zs_2b,False,0.6143,,,,,,,,,
+flores200,ssa_comet,yo,m1_mix,True,0.6056,zs_2b,0.6143,-0.0087,-0.0128,-0.0043,0.0,0.0,True,articles (281)
+flores200,ssa_comet,zu,nllb600_zs,False,0.5393,,,,,,,,,
+flores200,ssa_comet,zu,nllb600_ft,True,0.5494,nllb600_zs,0.5393,0.0102,0.0061,0.0144,0.0,0.0,True,articles (281)
+flores200,ssa_comet,zu,zs_2b,False,0.5842,,,,,,,,,
+flores200,ssa_comet,zu,m1_mix,True,0.5702,zs_2b,0.5842,-0.014,-0.0163,-0.0117,0.0,0.0,True,articles (281)
+flores200,ssa_comet,avg,nllb600_zs,False,0.54,,,,,,,,,
+flores200,ssa_comet,avg,nllb600_ft,True,0.5613,nllb600_zs,0.54,0.0212,0.0178,0.0246,0.0,0.0,True,articles (281)
+flores200,ssa_comet,avg,zs_2b,False,0.6091,,,,,,,,,
+flores200,ssa_comet,avg,m1_mix,True,0.5961,zs_2b,0.6091,-0.013,-0.0148,-0.0112,0.0,0.0,True,articles (281)
+flores200,ssa_comet,avg4,nllb600_zs,False,0.5391,,,,,,,,,
+flores200,ssa_comet,avg4,nllb600_ft,True,0.5614,nllb600_zs,0.5391,0.0223,0.0189,0.0257,0.0,0.0,True,articles (281)
+flores200,ssa_comet,avg4,zs_2b,False,0.6078,,,,,,,,,
+flores200,ssa_comet,avg4,m1_mix,True,0.5938,zs_2b,0.6078,-0.014,-0.0158,-0.0123,0.0,0.0,True,articles (281)
