@@ -56,5 +56,5 @@
   "flores200/zs_2b": "drive:healthmt/outputs/flores200/zs_2b_sent_details.jsonl",
   "flores200/m1_mix": "drive:healthmt/outputs/flores200/m1_mix_sent_details.jsonl"
  },
- "minutes": 7.7
+ "minutes": 5.9
 }

@@ -1,0 +1,51 @@
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrrrl}
+\toprule
+ & & Mean $\Delta$ [95\% CI] & Median $\Delta$ & \% worse / better & Mean $\Delta$ w/o & Worst-5\% share & Verdict \\
+ & & & (changed) & (changed) & worst 5\% & (even spread) & \\
+\midrule
+\multicolumn{8}{l}{\textbf{TP-FT (M1) $-$ TranslatePsy}} \\
+\midrule
+AfriDoc-MT & am & $-$0.0201 [$-$0.0241, $-$0.0165] & $-$0.0118 & 57.2 / 31.4 & $-$0.0105 & 30\% (8\%) & broad \\
+ & ha & $-$0.0023 [$-$0.0064, +0.0023] & +0.0004 & 45.1 / 46.8 & +0.0072 & 34\% (10\%) & mixed \\
+ & sw & $-$0.0027 [$-$0.0053, +0.0001] & $-$0.0011 & 43.2 / 39.8 & +0.0031 & 37\% (10\%) & mixed \\
+ & yo & +0.0087 [+0.0040, +0.0130] & +0.0042 & 44.2 / 49.3 & +0.0169 & 31\% (11\%) & no decrease \\
+ & zu & $-$0.0091 [$-$0.0113, $-$0.0070] & $-$0.0051 & 50.2 / 32.9 & $-$0.0029 & 33\% (9\%) & broad \\
+\cmidrule(lr){1-8}
+TICO-19 & am & $-$0.0314 [$-$0.0371, $-$0.0242] & $-$0.0191 & 62.4 / 27.5 & $-$0.0188 & 33\% (8\%) & broad \\
+ & ha & $-$0.0024 [$-$0.0057, +0.0010] & +0.0008 & 43.9 / 44.5 & +0.0065 & 36\% (11\%) & mixed \\
+ & sw & $-$0.0216 [$-$0.0260, $-$0.0177] & $-$0.0134 & 59.5 / 25.7 & $-$0.0143 & 28\% (8\%) & broad \\
+ & zu & $-$0.0158 [$-$0.0185, $-$0.0123] & $-$0.0106 & 57.6 / 26.1 & $-$0.0093 & 29\% (8\%) & broad \\
+\cmidrule(lr){1-8}
+FLORES-200 & am & $-$0.0232 [$-$0.0273, $-$0.0194] & $-$0.0156 & 59.8 / 30.2 & $-$0.0148 & 26\% (8\%) & broad \\
+ & ha & $-$0.0062 [$-$0.0100, $-$0.0024] & $-$0.0003 & 47.0 / 45.0 & +0.0019 & 31\% (10\%) & mixed \\
+ & sw & $-$0.0126 [$-$0.0153, $-$0.0099] & $-$0.0077 & 54.1 / 31.7 & $-$0.0065 & 30\% (9\%) & broad \\
+ & yo & $-$0.0087 [$-$0.0132, $-$0.0042] & $-$0.0102 & 54.3 / 37.5 & $-$0.0012 & 25\% (8\%) & broad \\
+ & zu & $-$0.0140 [$-$0.0164, $-$0.0117] & $-$0.0096 & 56.6 / 28.0 & $-$0.0085 & 28\% (8\%) & broad \\
+\midrule
+\multicolumn{8}{l}{\textbf{NLLB-FT $-$ NLLB-600M}} \\
+\midrule
+AfriDoc-MT & am & +0.0288 [+0.0236, +0.0350] & +0.0195 & 34.1 / 59.5 & +0.0390 & 43\% (14\%) & no decrease \\
+ & ha & +0.0408 [+0.0339, +0.0479] & +0.0316 & 30.5 / 64.0 & +0.0529 & 49\% (15\%) & no decrease \\
+ & sw & +0.0284 [+0.0233, +0.0340] & +0.0179 & 27.9 / 62.0 & +0.0358 & 49\% (16\%) & no decrease \\
+ & yo & +0.0720 [+0.0612, +0.0814] & +0.0531 & 25.4 / 70.6 & +0.0866 & 57\% (18\%) & no decrease \\
+ & zu & +0.0193 [+0.0153, +0.0233] & +0.0097 & 32.3 / 55.6 & +0.0252 & 41\% (14\%) & no decrease \\
+\cmidrule(lr){1-8}
+TICO-19 & am & +0.0242 [+0.0193, +0.0291] & +0.0166 & 36.1 / 57.9 & +0.0334 & 38\% (13\%) & no decrease \\
+ & ha & +0.0215 [+0.0154, +0.0278] & +0.0156 & 34.0 / 58.5 & +0.0323 & 44\% (14\%) & no decrease \\
+ & sw & +0.0028 [$-$0.0010, +0.0081] & +0.0008 & 44.1 / 46.1 & +0.0100 & 32\% (10\%) & no decrease \\
+ & zu & +0.0051 [+0.0015, +0.0075] & +0.0029 & 41.2 / 47.2 & +0.0121 & 38\% (11\%) & no decrease \\
+\cmidrule(lr){1-8}
+FLORES-200 & am & +0.0419 [+0.0344, +0.0505] & +0.0180 & 36.6 / 58.0 & +0.0521 & 36\% (13\%) & no decrease \\
+ & ha & +0.0219 [+0.0156, +0.0280] & +0.0125 & 39.0 / 54.5 & +0.0333 & 39\% (12\%) & no decrease \\
+ & sw & +0.0152 [+0.0106, +0.0200] & +0.0076 & 37.4 / 52.8 & +0.0232 & 37\% (12\%) & no decrease \\
+ & yo & +0.0171 [+0.0087, +0.0254] & +0.0148 & 40.0 / 55.0 & +0.0348 & 45\% (12\%) & no decrease \\
+ & zu & +0.0102 [+0.0058, +0.0142] & +0.0034 & 40.8 / 47.9 & +0.0169 & 33\% (11\%) & no decrease \\
+\bottomrule
+\end{tabular}
+\caption{Per-sentence SSA-COMET differences, fine-tuned minus its own zero-shot base. Mean with a 95\% interval from a bootstrap over documents (FLORES-200: articles); median, \% worse and \% better over changed sentences only (outputs not identical after whitespace normalisation), |$\Delta$| $<$ 0.005 counted as unchanged; mean without the worst 5\% of sentences; share of the total negative difference carried by the worst 5\% (in brackets: the share if the loss were spread evenly over the sentences that got worse). Verdict (fixed before the analysis): concentrated = worst 5\% carry $\geq$50\% of the loss and the changed-only median is within the unchanged band; broad = changed-only median below the band and more changed sentences worse than better; mixed = otherwise.}
+\label{tab:ft-deltas-ssa-comet}
+\end{table*}
