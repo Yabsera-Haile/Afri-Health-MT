@@ -4170,6 +4170,450 @@ def continue_rule_check(raw, draft, refs, comet_raw, comet_draft, numbers_raw, n
     return bool(t[t.decides].passes.all()), t
 
 
+# ----------------------------------------------------------------------------- fine-tuning deltas (paper)
+# Fine-tuned system vs its own zero-shot base on the three test sets, from saved outputs and cached
+# per-sentence scores only (evaluate_system details files, number audit rows): no generation, no new scoring.
+FT_PAIRS = [("nllb600_ft", "nllb600_zs"), ("m1_mix", "zs_2b")]      # (fine-tuned, its own zero-shot base)
+FT_SYSTEM_LABELS = {"nllb600_zs": "NLLB-600M", "nllb600_ft": "NLLB-FT", "zs_2b": "TranslatePsy", "m1_mix": "TP-FT (M1)"}
+FT_DATASET_LABELS = {"afridoc": "AfriDoc-MT", "tico19": "TICO-19", "flores200": "FLORES-200"}
+FT_GROUP_UNIT = {"afridoc": "documents", "tico19": "documents", "flores200": "articles"}
+SHARED_LANGS = ("am", "ha", "sw", "zu")                              # languages in all three test sets
+DELTA_EPS = {"ssa_comet": 0.005, "ssa_comet_qe": 0.005, "chrfpp": 0.5}  # |delta| below this = unchanged
+WORST_TAGS = ("loop_or_limit", "truncation", "wrong_language", "number_change", "untranslated_english")
+WORST_PRIVATE_COLUMNS = ("group", "english_words", "source", "reference", "hyp_base", "hyp_ft")   # Drive only
+DETAIL_FIELDS = ("lid", "lid_ref", "hit_limit", "degenerate", "repetition", "length_ratio", "chrfpp")
+
+
+def check_cached_details(details, outputs, langs, published=None, dataset="", system="", fields=DETAIL_FIELDS):
+    """
+    Stop-check before using saved per-sentence details (evaluate_system details files):
+      - every output in `outputs` is in `details` with the same hypothesis, no extra rows, every language present;
+      - the rows carry SSA-COMET and the fields the analysis reads (`fields`);
+      - published = {lang: {"chrfpp", "ssa_comet"}}: corpus chrF++ and mean SSA-COMET recomputed from the details
+        equal the published values (tolerance 0.01 / 0.0002: details keep segment scores to 4 decimals).
+    Raises ValueError listing every problem; returns the recomputed scores per language.
+    """
+    D = {(d["lang"], d["row_id"]): d for d in details}
+    problems, rows = [], []
+    for lang in langs:
+        outs = sorted([o for o in outputs if _target(o) == lang], key=lambda o: o["row_id"])
+        det = [D.get((lang, o["row_id"])) for o in outs]
+        missing = sum(d is None for d in det)
+        differ = sum(d is not None and d["hypothesis"] != o["hypothesis"] for d, o in zip(det, outs))
+        extra = sum(k[0] == lang for k in D) - (len(outs) - missing)
+        where = f"{dataset}/{system}/{lang}"
+        if not outs or missing or differ or extra:
+            problems.append(f"{where}: {len(outs)} outputs, {missing} missing in details, {differ} differ, {extra} extra")
+            continue
+        absent = sorted({f for d in det for f in ("ssa_comet",) + tuple(fields) if f not in d})
+        if absent:
+            problems.append(f"{where}: details lack {absent}")
+            continue
+        chrfpp, _ = segment_chrfpp([d["hypothesis"] for d in det], [d["reference"] for d in det])
+        r = {"dataset": dataset, "system": system, "lang": lang, "n": len(det), "chrfpp": chrfpp}
+        for m in ("ssa_comet", "ssa_comet_qe"):
+            v = [d.get(m) for d in det]
+            r[m] = None if any(x is None for x in v) else round(sum(v) / len(v), 4)
+        if r["ssa_comet"] is None:
+            problems.append(f"{where}: SSA-COMET missing for some sentences")
+        if published is not None:
+            p = published.get(lang)
+            if p is None:
+                problems.append(f"{where}: no published score to compare with")
+            else:
+                if abs(chrfpp - p["chrfpp"]) > 0.01:
+                    problems.append(f"{where}: chrF++ {chrfpp} vs published {p['chrfpp']}")
+                if r["ssa_comet"] is not None and abs(r["ssa_comet"] - p["ssa_comet"]) > 2e-4:
+                    problems.append(f"{where}: SSA-COMET {r['ssa_comet']} vs published {round(p['ssa_comet'], 4)}")
+        rows.append(r)
+    if problems:
+        raise ValueError("cached details do not match the saved outputs / published scores:\n" + "\n".join(problems))
+    return rows
+
+
+def finetune_significance(sets, outputs, details, pairs=FT_PAIRS, metrics=("chrfpp", "ssa_comet"), afridoc_docs=None,
+                          shared=SHARED_LANGS, n=1000, seed=42):
+    """
+    Fine-tuned system A vs its own zero-shot base B on each test set (sets = prepare_health_data.m2_report_sets()):
+    per language, macro average over the set's languages ('avg') and over the shared languages ('avg4', only where
+    the set has other languages too; elsewhere a copy of 'avg'). Two-sided paired bootstrap (n draws, seed) that
+    resamples the set's groups: AfriDoc 61 documents, TICO-19 19 documents, FLORES-200 articles (same draws for every
+    language, so the averages are tested too).
+    metrics: chrfpp = corpus chrF++ over sentences (outputs), ssa_comet = mean segment score (details);
+    afridoc_docs (raw 'doc_health' split) adds d_chrf for AfriDoc (appendix).
+    Holm correction per dataset x metric (not across datasets): the family is every delta of that block, i.e. all
+    pairs x (languages + 'avg' + 'avg4' where it differs from 'avg').
+    outputs/details: {(dataset, system): rows}. Returns a long DataFrame (dataset, metric, A, B, lang, A_score,
+    B_score, delta, ci95_low, ci95_high, p_two_sided, p_holm, significant, resampling, in_holm_family).
+    """
+    import pandas as pd
+    frames = []
+    for ds, S in sets.items():
+        units, langs, groups = S["units"], list(S["langs"]), list(S["groups"])
+        sub = [l for l in langs if l in shared]
+        unit = f"{FT_GROUP_UNIT.get(ds, 'groups')} ({len(set(groups))})"
+        ms = list(metrics) + (["d_chrf"] if ds == "afridoc" and afridoc_docs is not None else [])
+        for metric in ms:
+            block = []
+            for a, b in pairs:
+                def run(ls):
+                    if metric == "chrfpp":
+                        return sentence_bootstrap_langs(outputs[ds, a], outputs[ds, b], units, groups, ls, n, seed, "chrfpp")
+                    if metric == "d_chrf":
+                        return paired_bootstrap_langs(outputs[ds, a], outputs[ds, b], units, afridoc_docs, ls, groups,
+                                                      n, seed, "chrf")
+                    return segment_bootstrap_langs(details[ds, a], details[ds, b], _group_index(groups, len(units)),
+                                                   metric, ls, n, seed)
+                t = run(langs)
+                t.loc["avg4"] = run(sub).loc["avg"] if sub != langs else t.loc["avg"]
+                t.columns = ["A_score" if c.startswith("A_") else "B_score" if c.startswith("B_") else c for c in t.columns]
+                t = t.reset_index().rename(columns={"index": "lang"})
+                t["in_holm_family"] = ~((t.lang == "avg4") & (sub == langs))
+                block.append(t.assign(dataset=ds, metric=metric, A=a, B=b))
+            block = pd.concat(block, ignore_index=True)
+            fam = block[block.in_holm_family]
+            block["p_holm"] = pd.Series(_holm(fam.p_two_sided.to_dict()))
+            if (~block.in_holm_family).any():        # 'avg4' copies of 'avg' take the 'avg' row's adjusted p
+                avg_p = block[block.lang == "avg"].set_index(["A", "B"]).p_holm
+                m = ~block.in_holm_family
+                block.loc[m, "p_holm"] = [avg_p[(a, b)] for a, b in zip(block.loc[m, "A"], block.loc[m, "B"])]
+            block["significant"] = block.p_holm < 0.05
+            block["resampling"] = unit
+            frames.append(block)
+    cols = ["dataset", "metric", "A", "B", "lang", "A_score", "B_score", "delta", "ci95_low", "ci95_high",
+            "p_two_sided", "p_holm", "significant", "resampling", "in_holm_family"]
+    return pd.concat(frames, ignore_index=True)[cols]
+
+
+def merged_finetune_table(sig, pairs=FT_PAIRS):
+    """
+    finetune_significance rows -> one row per (dataset, metric, lang, system): zero-shot rows carry the score only,
+    fine-tuned rows the score, its base's score, delta, CI, p, Holm p and significance. This is the paper CSV.
+    """
+    import pandas as pd
+    rows = []
+    for (ds, metric, lang), g in sig.groupby(["dataset", "metric", "lang"], sort=False):
+        for a, b in pairs:
+            r = g[(g.A == a) & (g.B == b)]
+            if r.empty:
+                continue
+            r = r.iloc[0]
+            rows.append({"dataset": ds, "metric": metric, "lang": lang, "system": b, "fine_tuned": False,
+                         "score": r.B_score})
+            rows.append({"dataset": ds, "metric": metric, "lang": lang, "system": a, "fine_tuned": True,
+                         "score": r.A_score, "base": b, "base_score": r.B_score, "delta": r.delta,
+                         "ci95_low": r.ci95_low, "ci95_high": r.ci95_high, "p_two_sided": r.p_two_sided,
+                         "p_holm": r.p_holm, "significant": bool(r.significant), "resampling": r.resampling})
+    return pd.DataFrame(rows)
+
+
+def _tex_num(x, digits, signed=False):
+    s = f"{abs(x):.{digits}f}"
+    neg = x < 0 and float(s) != 0
+    return ("$-$" if neg else "+" if signed else "") + s
+
+
+def finetune_table_latex(table, metrics=("chrfpp", "ssa_comet"), datasets=("afridoc", "tico19", "flores200"),
+                         langs=LANGS, systems=("nllb600_zs", "nllb600_ft", "zs_2b", "m1_mix"), caption=None,
+                         label="tab:finetune"):
+    """
+    LaTeX table* draft (booktabs) from merged_finetune_table: one stacked block per metric, rows grouped by dataset,
+    columns = languages + avg (over the dataset's languages). Zero-shot rows: score; fine-tuned rows: score (delta),
+    with a dagger where the Holm-corrected delta is significant; '--' where the dataset lacks the language.
+    """
+    names = {"chrfpp": "chrF++", "ssa_comet": "SSA-COMET", "d_chrf": "d-chrF", "ssa_comet_qe": "SSA-COMET-QE"}
+    digits = {"chrfpp": 1, "d_chrf": 1, "ssa_comet": 3, "ssa_comet_qe": 3}
+    cols = list(langs) + ["avg"]
+    T = {(r.dataset, r.metric, r.lang, r.system): r for r in table.itertuples()}
+    ncol = len(cols) + 2
+    caption = caption or (
+        "chrF++ (top) and reference-based SSA-COMET (bottom) of the zero-shot systems and their fine-tuned versions. "
+        "Fine-tuned rows: score (difference from its own zero-shot base); $^\\dagger$ = significant at $p<0.05$, "
+        "two-sided paired bootstrap (1,000 resamples of documents; FLORES-200: articles), Holm-corrected within each "
+        "dataset and metric. avg = macro average over the dataset's languages; -- = language not in the test set. "
+        "TranslatePsy's training data was filtered with SSA-COMET-family metrics and FLORES-200 was its development "
+        "benchmark.")
+    out = ["\\begin{table*}[t]", "\\centering", "\\small", "\\setlength{\\tabcolsep}{4pt}",
+           "\\begin{tabular}{ll" + "c" * len(cols) + "}", "\\toprule",
+           " & System & " + " & ".join(cols) + " \\\\"]
+    for metric in metrics:
+        out += ["\\midrule", f"\\multicolumn{{{ncol}}}{{l}}{{\\textbf{{{names.get(metric, metric)}}}}} \\\\", "\\midrule"]
+        first_ds = True
+        for ds in datasets:
+            if not any(k[0] == ds and k[1] == metric for k in T):
+                continue
+            if not first_ds:
+                out.append("\\cmidrule(lr){1-" + str(ncol) + "}")
+            first_ds = False
+            for i, s in enumerate(systems):
+                cells = []
+                for c in cols:
+                    r = T.get((ds, metric, c, s))
+                    if r is None or r.score != r.score:
+                        cells.append("--")
+                    elif not r.fine_tuned:
+                        cells.append(_tex_num(r.score, digits[metric]))
+                    else:
+                        dag = "$^\\dagger$" if r.significant else ""
+                        cells.append(f"{_tex_num(r.score, digits[metric])} ({_tex_num(r.delta, digits[metric], True)}){dag}")
+                lab = FT_DATASET_LABELS.get(ds, ds) if i == 0 else ""
+                out.append(f"{lab} & {FT_SYSTEM_LABELS.get(s, s)} & " + " & ".join(cells) + " \\\\")
+    out += ["\\bottomrule", "\\end{tabular}", f"\\caption{{{caption}}}", f"\\label{{{label}}}", "\\end{table*}"]
+    return "\n".join(out)
+
+
+def sentence_deltas(det_ft, det_base, groups=None, metrics=("ssa_comet", "chrfpp", "ssa_comet_qe")):
+    """
+    Per-sentence delta = fine-tuned - base for each metric the details carry (SSA-COMET, sentence chrF++,
+    SSA-COMET-QE). groups: row_id -> resampling group (list or dict) or None. 'identical' = the two outputs are
+    equal after whitespace normalisation. Returns a long DataFrame (lang, row_id, group, identical, metric, ft,
+    base, delta); metrics missing for any sentence of a language are left out for that language.
+    """
+    import pandas as pd
+    B = {(d["lang"], d["row_id"]): d for d in det_base}
+    if sorted(B) != sorted((d["lang"], d["row_id"]) for d in det_ft):
+        raise ValueError("fine-tuned and base details cover different sentences")
+    rows = []
+    for lang in sorted({d["lang"] for d in det_ft}):
+        F = [d for d in det_ft if d["lang"] == lang]
+        for m in metrics:
+            if any(d.get(m) is None or B[(lang, d["row_id"])].get(m) is None for d in F):
+                continue
+            for a in F:
+                b = B[(lang, a["row_id"])]
+                rows.append({"lang": lang, "row_id": a["row_id"], "group": None if groups is None else groups[a["row_id"]],
+                             "identical": norm(a["hypothesis"]) == norm(b["hypothesis"]), "metric": m,
+                             "ft": a[m], "base": b[m], "delta": round(a[m] - b[m], 6)})
+    return pd.DataFrame(rows)
+
+
+def delta_concentration(deltas, worst=0.05, trim=0.05):
+    """
+    How much of a set of per-sentence deltas comes from its worst sentences (k = int(worst * n) lowest deltas):
+      trimmed_mean        : mean after cutting int(trim * n) sentences from EACH tail (as scipy.stats.trim_mean);
+      mean_without_worst  : mean after removing only the k worst sentences (one-sided);
+      worst_share_of_loss : share of the total negative delta mass that the k worst sentences carry;
+      worst_share_if_uniform: the same share if the negative mass were spread evenly over all negative sentences.
+    """
+    import numpy as np
+    d = np.sort(np.asarray(deltas, float))
+    n = len(d)
+    k, t = int(worst * n), int(trim * n)
+    neg = float(-d[d < 0].sum())
+    n_neg = int((d < 0).sum())
+    nan = float("nan")
+    return {"worst_k": k,
+            "trimmed_mean": float(d[t:n - t].mean()) if n - 2 * t > 0 else nan,
+            "mean_without_worst": float(d[k:].mean()) if n > k else nan,
+            "worst_share_of_loss": float(-np.minimum(d[:k], 0).sum() / neg) if neg > 0 else nan,
+            "worst_share_if_uniform": min(1.0, k / n_neg) if n_neg else nan}
+
+
+def _mean_ci(values, groups, n, seed):
+    """95% interval of the mean from a bootstrap over groups (None -> sentences); same draws as _doc_resamples."""
+    import numpy as np
+    v = np.asarray(values, float)
+    clusters = None if groups is None or any(g is None for g in groups) else dict(enumerate(groups))
+    ci, times, k = _cluster_draws(list(range(len(v))), clusters, n, seed)
+    s, c = _per_cluster(ci, k, v), _per_cluster(ci, k, np.ones(len(v)))
+    lo, hi = np.percentile((times @ s) / np.maximum(times @ c, 1), [2.5, 97.5])
+    return float(lo), float(hi)
+
+
+def delta_verdict(r, eps, share=0.5):
+    """
+    Rule fixed before the analysis, on the CHANGED sentences' statistics (identical outputs pull the median to 0):
+      no decrease  : mean delta >= 0;
+      concentrated : the worst 5% carry >= `share` of the negative mass and the changed-only median is inside the
+                     unchanged band (|median| < eps);
+      broad        : changed-only median <= -eps and more changed sentences got worse than better;
+      mixed        : otherwise.
+    """
+    if not r["mean"] < 0:
+        return "no decrease"
+    med = r["median_changed"]
+    if r["worst_share_of_loss"] >= share and med == med and abs(med) < eps:
+        return "concentrated"
+    if med == med and med <= -eps and r["worse_changed_%"] > r["improved_changed_%"]:
+        return "broad"
+    return "mixed"
+
+
+def delta_summary(deltas, eps=DELTA_EPS, worst=0.05, trim=0.05, n=1000, seed=42, share=0.5):
+    """
+    sentence_deltas rows -> one row per (lang, metric): n, identical_%, mean with a 95% interval (bootstrap over the
+    rows' groups), median, std, IQR, improved/worse/unchanged % (|delta| < eps[metric] = unchanged) over all sentences
+    and over changed sentences only (outputs not identical), delta_concentration, and delta_verdict (on the
+    changed-only statistics). The sentence chrF++ mean is a mean of sentence scores, not a corpus chrF++ delta.
+    """
+    import numpy as np
+    import pandas as pd
+    rows = []
+    for (lang, metric), g in deltas.groupby(["lang", "metric"], sort=False):
+        d, e = g.delta.to_numpy(float), eps[metric]
+        ch = g[~g.identical].delta.to_numpy(float)
+        dg = 2 if metric == "chrfpp" else 4
+        pct = lambda x, m: round(100 * float(np.mean(m)), 2) if len(x) else float("nan")
+        lo, hi = _mean_ci(d, None if g.group.isna().any() else g.group.tolist(), n, seed)
+        q1, med, q3 = np.percentile(d, [25, 50, 75])
+        r = {"lang": lang, "metric": metric, "n": len(d), "identical_%": round(100 * float(g.identical.mean()), 2),
+             "n_changed": len(ch), "mean": round(float(d.mean()), dg), "ci95_low": round(lo, dg), "ci95_high": round(hi, dg),
+             "median": round(float(med), dg), "std": round(float(d.std(ddof=1)), dg) if len(d) > 1 else float("nan"),
+             "iqr": round(float(q3 - q1), dg),
+             "improved_%": pct(d, d >= e), "worse_%": pct(d, d <= -e), "unchanged_%": pct(d, np.abs(d) < e),
+             "median_changed": round(float(np.median(ch)), dg) if len(ch) else float("nan"),
+             "improved_changed_%": pct(ch, ch >= e), "worse_changed_%": pct(ch, ch <= -e),
+             "unchanged_changed_%": pct(ch, np.abs(ch) < e)}
+        c = delta_concentration(d, worst, trim)
+        r |= {"worst_k": c["worst_k"], "trimmed_mean": round(c["trimmed_mean"], dg),
+              "mean_without_worst": round(c["mean_without_worst"], dg),
+              "worst_share_of_loss": round(c["worst_share_of_loss"], 3),
+              "worst_share_if_uniform": round(c["worst_share_if_uniform"], 3)}
+        r["verdict"] = delta_verdict(r, e, share)
+        rows.append(r)
+    return pd.DataFrame(rows)
+
+
+_WORD = re.compile(r"\w+")
+
+
+def _ascii_words(text, min_len=3):
+    return {w for w in _WORD.findall((text or "").lower()) if w.isascii() and w.isalpha() and len(w) >= min_len}
+
+
+def untranslated_english(src, hyp, ref, min_len=3):
+    """English words (ASCII letters only, >= min_len) found in the source and the output but not in the reference.
+    Latin-script drug and brand names the reference translates or transliterates also land here."""
+    return sorted((_ascii_words(src, min_len) & _ascii_words(hyp, min_len)) - _ascii_words(ref, min_len))
+
+
+def number_changes_by_sentence(rows_ft, rows_base, errors=ERROR_STATUSES):
+    """Number audit rows -> {(lang, row_id): ['cls base_status->ft_status', ...]} for source numbers with an error
+    status in the fine-tuned output (wrong value, calendar error, truncated, missing) that were not errors in the base."""
+    B = {(r["lang"], r["row_id"], r["k"]): r["status"] for r in rows_base}
+    out = {}
+    for r in rows_ft:
+        b = B.get((r["lang"], r["row_id"], r["k"]))
+        if r["status"] in errors and b not in errors:
+            out.setdefault((r["lang"], r["row_id"]), []).append(f"{r['cls']} {b}->{r['status']}")
+    return out
+
+
+def sentence_tags(d, number_changes=(), min_english=3, short_ratio=0.6):
+    """
+    Automatic tags for one output (a details row), in priority order (first = primary):
+      loop_or_limit        : hit the generation limit, degenerate or repetitive;
+      truncation           : length ratio to the reference (characters) < short_ratio;
+      wrong_language       : GlotLID label of the output differs from GlotLID's label for the reference;
+      number_change        : number_changes given (see number_changes_by_sentence);
+      untranslated_english : >= min_english untranslated_english words;
+      lexical_terminology  : none of the above.
+    """
+    tags = []
+    if d.get("hit_limit") or d.get("degenerate") or d.get("repetition"):
+        tags.append("loop_or_limit")
+    if d.get("length_ratio") is not None and d["length_ratio"] < short_ratio:
+        tags.append("truncation")
+    if d.get("lid") and d.get("lid_ref") and d["lid"] != d["lid_ref"]:
+        tags.append("wrong_language")
+    if number_changes:
+        tags.append("number_change")
+    if len(untranslated_english(d["source"], d["hypothesis"], d["reference"])) >= min_english:
+        tags.append("untranslated_english")
+    return tags or ["lexical_terminology"]
+
+
+def worst_examples(deltas, det_ft, det_base, num_ft=None, num_base=None, k=20, metric="ssa_comet"):
+    """
+    The k sentences per language with the lowest fine-tuned - base delta on `metric`, with automatic tags for the
+    fine-tuned output (sentence_tags; number_change from the number audit rows) and for the base output (same rules,
+    no number tag), tags that are new with fine-tuning, both GlotLID labels and the texts. The columns in
+    WORST_PRIVATE_COLUMNS hold text or source metadata: Drive only.
+    """
+    import pandas as pd
+    F = {(d["lang"], d["row_id"]): d for d in det_ft}
+    B = {(d["lang"], d["row_id"]): d for d in det_base}
+    nc = number_changes_by_sentence(num_ft or [], num_base or [])
+    other = deltas[deltas.metric == "chrfpp"].set_index(["lang", "row_id"]).delta.to_dict()
+    rows = []
+    for lang, g in deltas[deltas.metric == metric].groupby("lang", sort=False):
+        for rank, r in enumerate(g.sort_values(["delta", "row_id"]).head(k).itertuples(), 1):
+            key = (lang, r.row_id)
+            f, b = F[key], B[key]
+            tags, tb = sentence_tags(f, nc.get(key)), sentence_tags(b)
+            rows.append({"lang": lang, "rank": rank, "row_id": r.row_id, f"d_{metric}": r.delta,
+                         f"{metric}_base": r.base, f"{metric}_ft": r.ft, "d_chrfpp": other.get(key),
+                         "primary_tag": tags[0], "tags": "|".join(tags), "tags_base": "|".join(tb),
+                         "new_tags": "|".join(t for t in tags if t not in tb and t != "lexical_terminology"),
+                         "lid_ft": f.get("lid"), "lid_base": b.get("lid"), "lid_ref": f.get("lid_ref"),
+                         "length_ratio_ft": f.get("length_ratio"), "length_ratio_base": b.get("length_ratio"),
+                         "hit_limit_ft": f.get("hit_limit"), "number_changes": "; ".join(nc.get(key, [])),
+                         "group": r.group, "english_words": " ".join(untranslated_english(f["source"], f["hypothesis"],
+                                                                                          f["reference"])),
+                         "source": f["source"], "reference": f["reference"], "hyp_base": b["hypothesis"],
+                         "hyp_ft": f["hypothesis"]})
+    return pd.DataFrame(rows)
+
+
+def worst_tag_counts(worst, by=("dataset", "A", "B", "lang")):
+    """Tag counts of worst_examples rows per group: primary tag and any tag (rows can carry several), and how many
+    rows have a tag that is new with fine-tuning."""
+    import pandas as pd
+    tags = list(WORST_TAGS) + ["lexical_terminology"]
+    rows = []
+    for key, g in worst.groupby(list(by), sort=False):
+        key = key if isinstance(key, tuple) else (key,)
+        split = g.tags.str.split("|")
+        r = dict(zip(by, key)) | {"n": len(g)}
+        for t in tags:
+            r[f"primary_{t}"] = int((g.primary_tag == t).sum())
+        for t in tags[:-1]:
+            r[f"any_{t}"] = int(split.apply(lambda x: t in x).sum())
+        r["any_new_with_ft"] = int((g.new_tags != "").sum())
+        rows.append(r)
+    return pd.DataFrame(rows)
+
+
+def plot_delta_violins(deltas_by, path=None, metric="ssa_comet", langs=LANGS):
+    """Violin of per-sentence deltas per language: one panel per (dataset, pair) in deltas_by = {(dataset, pair
+    label): sentence_deltas frame}; rows = pairs, columns = datasets, shared y axis, dashed zero line."""
+    import matplotlib.pyplot as plt
+    keys = list(deltas_by)
+    datasets = list(dict.fromkeys(k[0] for k in keys))
+    pairs = list(dict.fromkeys(k[1] for k in keys))
+    fig, axes = plt.subplots(len(pairs), len(datasets), figsize=(4.4 * len(datasets), 3.0 * len(pairs)),
+                             squeeze=False, sharey=True)
+    for i, p in enumerate(pairs):
+        for j, ds in enumerate(datasets):
+            ax = axes[i][j]
+            d = deltas_by.get((ds, p))
+            if d is None:
+                ax.axis("off")
+                continue
+            d = d[d.metric == metric]
+            ls = [l for l in langs if l in set(d.lang)]
+            parts = ax.violinplot([d[d.lang == l].delta.to_numpy() for l in ls], showmedians=True, showextrema=False,
+                                  widths=0.8)
+            for body in parts["bodies"]:
+                body.set_facecolor("#257de0")
+                body.set_edgecolor("#257de0")
+                body.set_alpha(0.55)
+            parts["cmedians"].set_color("#191919")
+            parts["cmedians"].set_linewidth(1.5)
+            ax.axhline(0, color="#666666", lw=0.8, ls="--", zorder=0)
+            ax.set_xticks(range(1, len(ls) + 1), ls)
+            ax.set_title(f"{FT_DATASET_LABELS.get(ds, ds)}: {p}", fontsize=9, color="#191919")
+            ax.tick_params(colors="#666666", labelsize=8)
+            for s in ("top", "right"):
+                ax.spines[s].set_visible(False)
+            if j == 0:
+                ax.set_ylabel(f"per-sentence Δ {metric}\n(fine-tuned − base)", fontsize=8, color="#191919")
+    fig.tight_layout()
+    if path:
+        fig.savefig(path, dpi=200, bbox_inches="tight", facecolor="white")
+    return fig
+
+
 # ----------------------------------------------------------------------------- COMET worker
 if __name__ == "__main__":
     import sys
